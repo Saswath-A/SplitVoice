@@ -1,5 +1,6 @@
 import { commandSchema, DomainError, expenseInputSchema, type Command, type Rejection } from './schemas.js';
 import { calculateExpense, safe, type CalculatedExpense } from './money.js';
+import { validateEventLog, type ImportOptions, type ImportResult } from './event-log.js';
 
 export type Member = { id: string; name: string; nicknames: string[] };
 export type Expense = CalculatedExpense & { id: string };
@@ -242,21 +243,63 @@ export function createCommandHandler(runtime: Runtime) {
 }
 
 export type Handler = ReturnType<typeof createCommandHandler>;
+export type WriteOptions = { expectedVersion: number };
+type MaybePromise<T> = T | Promise<T>;
 export interface EventStore {
-  read(): readonly Event[];
-  execute(command: unknown): Result;
+  read(): MaybePromise<readonly Event[]>;
+  execute(command: unknown, options?: WriteOptions): MaybePromise<Result>;
+  version(groupId: string): MaybePromise<number>;
+  exportJson(): MaybePromise<string>;
+  importJson(json: string, options: ImportOptions): MaybePromise<ImportResult>;
+}
+/** One group version increment per successful command, including multi-event batches. */
+export function logVersion(events: readonly Event[], groupId: string): number {
+  return new Set(events.filter(e => e.groupId === groupId).map(e => e.idempotencyKey)).size;
+}
+export function checkWriteVersion(state: State, command: Command, options: WriteOptions | undefined,
+  version: (groupId: string) => number, required = false): Rejection | undefined {
+  if (options && (!Number.isSafeInteger(options.expectedVersion) || options.expectedVersion < 0)) {
+    return { ok: false, code: 'invalid-version' };
+  }
+  if (command.type === 'LogPersonal') return;
+  if (command.type === 'CreateGroup') {
+    return options && options.expectedVersion !== 0 ? { ok: false, code: 'stale-version', details: { actualVersion: 0 } } : undefined;
+  }
+  let groupId: string | undefined;
+  if (command.type === 'AddNickname') groupId = Object.values(state.groups).find(g => g.members.some(m => m.id === command.memberId))?.id;
+  else {
+    try { groupId = groupFor(state, command).id; }
+    catch (error) { if (!(error instanceof DomainError)) throw error; }
+  }
+  if (!groupId) return; // Let the handler return its existing context rejection.
+  if (!options) return required ? { ok: false, code: 'version-required' } : undefined;
+  const actualVersion = version(groupId);
+  if (actualVersion !== options.expectedVersion) return { ok: false, code: 'stale-version', details: { groupId, actualVersion } };
 }
 /** Synchronous atomic batches; dedupe is global per command key, including after replay. */
 export class InMemoryEventStore implements EventStore {
   private events: Event[];
   constructor(private handle: Handler, seed: readonly Event[] = []) { this.events = structuredClone([...seed]); }
   read(): readonly Event[] { return structuredClone(this.events); }
-  execute(raw: unknown): Result {
+  version(groupId: string): number { return logVersion(this.events, groupId); }
+  exportJson(): string { return JSON.stringify(this.events); }
+  importJson(json: string, options: ImportOptions): ImportResult {
+    if (!options.confirmReplace) return { ok: false, code: 'confirmation-required' };
+    try {
+      const { events } = validateEventLog(json);
+      this.events = structuredClone(events);
+      return { ok: true, eventCount: events.length };
+    } catch { return { ok: false, code: 'invalid-import' }; }
+  }
+  execute(raw: unknown, options?: WriteOptions): Result {
     const parsed = commandSchema.safeParse(raw);
     if (!parsed.success) return { ok: false, code: 'invalid-command', details: parsed.error.issues };
     const existing = this.events.filter(e => e.idempotencyKey === parsed.data.idempotencyKey);
     if (existing.length) return { ok: true, events: structuredClone(existing) };
-    const result = this.handle(replay(this.events), parsed.data);
+    const state = replay(this.events);
+    const rejection = checkWriteVersion(state, parsed.data, options, id => this.version(id));
+    if (rejection) return rejection;
+    const result = this.handle(state, parsed.data);
     if (result.ok) this.events.push(...structuredClone(result.events));
     return result;
   }

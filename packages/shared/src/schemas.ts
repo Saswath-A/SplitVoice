@@ -50,7 +50,8 @@ export type ExpenseInput = z.infer<typeof expenseInputSchema>;
 
 export type RejectionCode = 'invalid-command' | 'unknown-group' | 'unknown-member' |
   'ambiguous-member' | 'invalid-money' | 'invalid-split' | 'payer-mismatch' |
-  'unknown-expense' | 'draft-open' | 'no-draft' | 'ui-only' | 'nothing-to-undo';
+  'unknown-expense' | 'draft-open' | 'no-draft' | 'ui-only' | 'nothing-to-undo' |
+  'stale-version' | 'version-required' | 'invalid-version';
 export type Rejection = { ok: false; code: RejectionCode; details?: unknown };
 export class DomainError extends Error {
   constructor(public code: RejectionCode, public details?: unknown) { super(code); }

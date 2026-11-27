@@ -1,15 +1,17 @@
-# Shared domain — Phase A
+# Shared domain — Phases A and B
 
 Run from the repository root:
 
 ```sh
-pnpm --dir packages/shared install
-pnpm --dir packages/shared check
+pnpm install
+pnpm test
+pnpm typecheck
 ```
 
 `src/index.ts` exports the schemas, money engine, event reducer, projections,
-command-handler factory, in-memory EventStore, and locale-keyed read-back.
-No browser, server, network, or persistent-storage code is required.
+command-handler factory, in-memory and Dexie EventStores, and locale-keyed
+read-back. IndexedDB is required only when using the Dexie store. There is no
+UI, server, or application network traffic.
 
 Commands use a flat `type` discriminator and the envelope in `docs/COMMANDS.md`.
 `createCommandHandler({now, id})` injects the clock and a key-based ID generator.
@@ -23,6 +25,48 @@ appends successful event batches atomically, and returns copies. A duplicate
 key returns the original batch without a second append. Rejections save
 nothing. Rebuilding a store from its event log preserves deduplication.
 Keys identify commands globally and must not be reused for different commands.
+
+## Phase B storage API
+
+`DexieEventStore(databaseName, handler)` implements `EventStore` asynchronously.
+Call `await store.read()` and replay the resulting events to rebuild state.
+`store.close()` closes its connection; opening another store with the same
+database name preserves events and metadata. The tables are `events`,
+`groupVersions`, `idempotencyKeys`, and `modelRuns` (schema reserved for C2).
+Event sequence numbers preserve append order independently of IDs/timestamps.
+
+For an existing group, read `await store.version(groupId)` with the state used
+to prepare a command, then pass that version to
+`await store.execute(command, {expectedVersion})`. Do not fetch a fresh version
+just to retry an old edit: refresh the state and review the command first.
+The command envelope is unchanged. Group creation starts at version 1; each
+successful group command increments once, including multi-event edits and draft
+commits. Unknown groups return version 0. Personal entries have no group version.
+TODO(assumption): Personal entries need no optimistic version; deduplication
+still runs in the same write transaction.
+
+The EventStore interface permits either synchronous results or promises.
+The in-memory store retains its synchronous Phase A calls and allows omitted
+write options for compatibility; supplied versions are checked. Dexie requires
+an expected version for writes to existing groups. Both stores check a duplicate
+key first and return the original batch without advancing versions. Rejections
+reserve no key. Dexie commits events, version, and deduplication record in one
+transaction, so competing connections cannot both write against one version.
+
+`await store.exportJson()` exports only the event log as a JSON array.
+Before replacing data, offer this export to the user and obtain confirmation.
+Then call `await store.importJson(json, {confirmReplace: true})`. Without
+confirmation it returns `confirmation-required`. Imports validate strict event
+schemas, command batches, references, UI-only commits, recalculated money, and
+zero-sum balances before any replacement. Invalid input returns `invalid-import`
+and leaves all data intact. Valid import replaces rather than merges, rebuilding
+group versions and deduplication from the log. It clears old model runs because
+they are not part of the imported log. Storage failures reject the promise and
+roll back the entire replacement. Object-key ordering in JSON is not significant.
+
+Validation uses the same contract suite for both stores, with fake-indexeddb
+for Dexie and independent connections for race tests. Browser storage quotas,
+eviction, and actual multi-tab/browser lifecycle behavior remain untested.
 
 Balances, ledger, personal entries, and draft history are replayable projections.
 Financial balances include committed expenses, reversals, and payments only.
