@@ -18,3 +18,16 @@
 14. The network is used only for AI calls (Phase D), through a local proxy.
 15. Each group has a version number. A write with a stale version is rejected
     (this protects against two tabs open at once).
+16. Import = replace only, no merge. Require confirmation, and offer to export the
+    current data first. Validate and replay before replacing anything.
+17. The typed utterance box has no grammar or regex parser. Text goes to a
+    ParserAdapter. Until Phase D the adapters are mock-fixture and scripted.
+18. Read aloud uses browser speechSynthesis on the templated read-back string.
+    If no voice for that language is installed, show the text and say so.
+19. Read-back and UI are English only for the prototype. Templates and UI strings
+    are locale-keyed so Tamil/Hindi can be added later.
+20. Each template yields {text, speech}. text uses ₹ and en-IN grouping (₹1,500).
+    speech uses plain digits and the word "rupees" (1500 rupees), because TTS
+    engines misread commas and the ₹ symbol.
+21. The prototype eval runs English cases only. Each fixture carries a "lang"
+    field. Tanglish/Hinglish cases stay in the file and are skipped for now.

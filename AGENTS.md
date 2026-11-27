@@ -25,3 +25,26 @@ local-first-storage.
 - Do not add features outside the docs. Mark guesses as TODO(assumption).
 - Never edit docs/DECISIONS.md or tests/fixtures/utterances.json.
 - When fixing a bug, change only what is needed. Show a diff, not a rewrite.
+
+## Phases (one branch each)
+A:  packages/shared only. Zod schemas, money engine, command handlers, drafts,
+    undo, projections, EventStore interface with an in-memory implementation.
+    No Dexie, no UI.
+B:  Dexie EventStore, per-group version check, idempotency, replay,
+    export/import logic and tests. No UI.
+C1: apps/web PWA. Splitwise-style screens per docs/APP.md except the utterance
+    box and mic. Includes the Backup screen, persistent-storage request, settle
+    with UPI link and QR, personal tape, explain.
+C2: docs/GATEWAY.md: utterance box, mic, gateway pipeline, fake adapters,
+    models.json, dev drawer, pnpm eval.
+D:  apps/proxy and real STT/LLM adapters.
+
+## i18n rules
+- Every user-facing string goes through the locale key map. No sentence is built
+  by joining English fragments in code.
+- Each read-back template is a complete clause with placeholders. Other
+  languages put the verb in different places, so word-by-word assembly breaks.
+- Money and number formatting go through Intl with the locale. Speech strings
+  are derived per locale.
+- The chosen language is a stored setting, defaulting to en.
+- Do not read or implement anything in docs/future/.
