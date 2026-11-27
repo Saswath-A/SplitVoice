@@ -1,0 +1,29 @@
+import { createCommandHandler, DexieEventStore, replay, type State } from '@splitvoice/shared';
+
+export const store = new DexieEventStore('splitvoice', createCommandHandler({
+  now: () => new Date().toISOString(), id: key => `sv:${key}`,
+}));
+// C1 adds device preferences; the four Phase B tables remain intact.
+store.db.version(2).stores({ settings: 'key' });
+export const settings = store.db.table<{ key: string; value: string }, string>('settings');
+export type Snapshot = { state: State; versions: Record<string, number> };
+export async function readSnapshot(): Promise<Snapshot> {
+  return store.db.transaction('r', store.db.events, store.db.groupVersions, async () => ({
+    state: replay(await store.read()),
+    versions: Object.fromEntries((await store.db.groupVersions.toArray()).map(row => [row.groupId, row.version])),
+  }));
+}
+let initialization: Promise<string> | undefined;
+export function initializeDevice(): Promise<string> {
+  return initialization ??= (async () => {
+    if (!await settings.get('locale')) await settings.put({ key: 'locale', value: 'en' });
+    const previous = await settings.get('persistentStorage');
+    if (previous) return previous.value;
+    let result = 'unavailable';
+    try {
+      if (navigator.storage?.persist) result = await navigator.storage.persist() ? 'granted' : 'denied';
+    } catch { /* Store the unavailable result and keep backup available. */ }
+    await settings.put({ key: 'persistentStorage', value: result });
+    return result;
+  })();
+}

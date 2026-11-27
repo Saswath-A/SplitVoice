@@ -4,3 +4,4 @@ export * from './domain.js';
 export * from './readback.js';
 export * from './event-log.js';
 export * from './dexie-store.js';
+export * from './presentation.js';
