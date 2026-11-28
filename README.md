@@ -137,7 +137,7 @@ pnpm lint
 pnpm build
 ```
 
-Browser tests require an already installed Playwright-compatible browser. Scripts do not automatically download browsers:
+Stop the running development/preview services before browser tests; the suite starts its own servers. Browser tests require an already installed Playwright-compatible browser. Scripts do not automatically download browsers:
 
 ```sh
 pnpm test:e2e
