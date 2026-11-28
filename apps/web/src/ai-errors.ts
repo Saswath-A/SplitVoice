@@ -16,6 +16,6 @@ const failures:Record<string,[MessageKey,MessageKey]>={
 };
 export function diagnose(error:unknown){
  const failure=error instanceof ApiError?error:new ApiError('invalid-response');
- const [title,fix]=failures[failure.code]??['diagUnknownTitle','diagUnknownFix'];
+ const [title,fix]=failure.code==='model-unavailable'&&failure.diagnostic?.provider==='sarvam'&&(failure.diagnostic?.stage==='transcription'||failure.diagnostic?.stage==='test'&&failure.diagnostic?.model?.startsWith('saaras:'))?['diagSpeechModelTitle','diagSpeechModelFix'] as const:failures[failure.code]??['diagUnknownTitle','diagUnknownFix'];
  return {title:t(title),fix:t(fix),code:failure.code,status:failure.status,diagnostic:failure.diagnostic};
 }

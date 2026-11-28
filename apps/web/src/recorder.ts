@@ -23,7 +23,8 @@ export class MicrophoneRecorder {
    this.recorder.start();this.onState('recording');this.timer=setTimeout(()=>this.stop(),28000);
   }catch(error){this.requesting=false;if(generation!==this.generation)return;this.cleanup();this.onState('error');this.onError(error instanceof DOMException&&error.name==='NotAllowedError'?'microphone-denied':'microphone-failed');}
  }
- stop(){if(this.recorder?.state==='recording'){this.recorder.stop();this.stream?.getTracks().forEach(t=>t.stop());}}
+ // Let MediaRecorder deliver its final audio before cleanup stops the tracks.
+ stop(){if(this.recorder?.state==='recording')this.recorder.stop();}
  cancel(){this.requesting=false;this.cancelled=true;this.generation++;if(this.recorder?.state==='recording')this.recorder.stop();this.cleanup();this.onState('idle');}
  private cleanup(){if(this.timer)clearTimeout(this.timer);this.timer=undefined;this.stream?.getTracks().forEach(t=>t.stop());this.stream=undefined;this.recorder=undefined;this.chunks=[];}
 }

@@ -61,3 +61,24 @@ checks. Mocks test error handling and HTTP formats; they do not prove that a liv
 key works or that multilingual recognition is accurate. The local proxy remains
 single-user/loopback only. No hosted credential service, speech playback or native
 work was introduced. See docs/DIAGNOSTICS.md for setup and troubleshooting.
+
+
+## Follow-up: microphone transcription returned Sarvam HTTP 400
+
+The running proxy health check returned 200. An upstream Sarvam 400 confirms that
+this request passed the local non-empty-key guard; it does not establish that the
+key is valid. The browser saves non-secret preferences; entered keys remain in
+proxy session memory. The old generic report cannot establish the exact cause.
+
+Corrected recorder shutdown to wait for the final dataavailable/stop event before
+releasing tracks. Added sanitized categories for unreadable audio and deprecated
+models, with speech-specific model guidance. No user's browser credentials were
+read or used for a live provider call. No running user server was restarted.
+
+Validation: 139 tests pass (106 shared, 20 proxy, 13 web), with five intentional
+skips. Typecheck, project lint and production build pass. A real Firefox
+MediaRecorder using a synthetic in-memory tone produced a decodable WebM/Opus
+clip: 20,741 bytes, 1.2135 seconds, all tracks stopped after finalization. No audio
+was persisted or submitted to Sarvam. User microphone hardware and the exact
+provider rejection remain unverified; retry with the documented recommended
+saaras:v4 / transcribe settings and a new short recording.

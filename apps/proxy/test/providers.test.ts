@@ -79,3 +79,9 @@ test('uploaded MP3 and FLAC keep a supported filename when forwarded to Sarvam',
   await provider.transcribe(new Blob(['fixture'],{type}),defaultConfig().stt);
  }
 });
+test('Sarvam 400 audio and retired-model failures are specific and do not disclose upstream text',async()=>{
+ for(const [message,code] of [['Failed to read the file, please check the audio format.','invalid-audio'],['Unsupported audio format','invalid-audio'],["Model saaras:v3 is deprecated; use saaras:v4.",'model-unavailable']]){
+  const p=new HttpIntentProvider({provider:'sarvam',model:'saaras:v3',format:'json',timeoutMs:1000},'fake-private-key',async()=>Response.json({detail:`${message} fake-private-key`},{status:400}));
+  await assert.rejects(p.classify(request),e=>e instanceof ProviderError&&e.code===code&&e.upstreamStatus===400&&!JSON.stringify(e).includes('fake-private-key'));
+ }
+});
