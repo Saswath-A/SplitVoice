@@ -1,0 +1,10 @@
+{
+  "name": "@splitvoice/proxy", "version": "0.1.0", "private": true, "type": "module",
+  "scripts": {
+    "dev": "node --experimental-strip-types src/server.ts",
+    "start": "node dist/server.js",
+    "build": "../../packages/shared/node_modules/.bin/tsc -p tsconfig.json",
+    "typecheck": "../../packages/shared/node_modules/.bin/tsc --noEmit -p tsconfig.json",
+    "test": "node --experimental-strip-types --test test/*.test.ts"
+  }
+}

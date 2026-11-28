@@ -2,3 +2,9 @@
 !.env.example
 node_modules
 dist
+.env
+.env.local
+credentials/
+benchmark-results/
+apps/web/test-results/
+playwright-report/
