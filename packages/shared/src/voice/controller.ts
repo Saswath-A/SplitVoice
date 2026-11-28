@@ -38,7 +38,7 @@ export class VoiceActionEngine {
   }
   private result(status:VoiceResult['status'], response:string):VoiceResult { return {status,actionId:'CLARIFY',response,data:{kind:'message'},entities:{},issues:[],balanceChanges:{}}; }
   cancel():VoiceResult { this.generation++;this.pending=undefined; this.proposal=undefined; this.conversation.missing=[]; delete this.conversation.clarification; return this.result('cancelled',voiceText('cancelled')); }
-  sourceFor(input:string) { return this.proposal && /^(?:actually|change|exclude|include|split|yesterday|நேற்று|அது|कल|actually)/i.test(input.trim()) ? `${this.proposal.transcript}\n${input}` : input; }
+  sourceFor(input:string) { return this.proposal && (this.conversation.missing.length>0 || /^(?:actually|change|exclude|include|split|yesterday|everyone|all|நேற்று|அது|कल)/i.test(input.trim())) ? `${this.proposal.transcript}\n${input}` : input; }
   async choose(key:string,id:string):Promise<VoiceResult> {
     if(!this.proposal) return this.result('cancelled',voiceText('empty'));
     return this.preview(this.proposal.raw,this.proposal.transcript,{...this.proposal.choices,[key]:id});

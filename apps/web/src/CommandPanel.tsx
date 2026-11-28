@@ -43,13 +43,15 @@ export function ResultData({ data, group }: { data: Data; group?: Group }): Reac
 const devEnabled = () => new URLSearchParams(location.search).get('dev') === '1';
 export function CommandPanel({ group, identity, review, hidden = false, refresh }: { group?: Group; identity:string; review?:DiagnosticReview; hidden?: boolean; refresh: () => Promise<unknown> }) {
   const [, render] = useState(0), [input, setInput] = useState(''), [busy, setBusy] = useState(false);
+  const [normalized,setNormalized]=useState('');
+  const [liveActive,setLiveActive]=useState(false);
   const [override,setOverride]=useState<ExecutionResult|import('@splitvoice/shared').VoiceResult>();
   const generation=useRef(0);const [processingAi,setProcessingAi]=useState(false);
   const lastReview=useRef<string|undefined>(undefined);
   const abort=useRef<AbortController|undefined>(undefined);
   const [voiceHistory,setVoiceHistory]=useState<{input:string;result:ExecutionResult}[]>([]);
   useEffect(()=>{void loadAiSettings();return()=>abort.current?.abort();},[]);
-  useEffect(()=>{abort.current?.abort();generation.current++;setBusy(false);setProcessingAi(false);voice.sync(group?.id,identity);setOverride(undefined);setVoiceHistory([]);},[group?.id,identity]);
+  useEffect(()=>{abort.current?.abort();generation.current++;setBusy(false);setProcessingAi(false);voice.sync(group?.id,identity);setOverride(undefined);setVoiceHistory([]);setNormalized('');},[group?.id,identity]);
   const [showHelp, setShowHelp] = useState(false);
   useEffect(() => actions.subscribe(() => render(n => n + 1)), []);
   const latest = override??actions.history.at(-1)?.result;
@@ -58,17 +60,18 @@ export function CommandPanel({ group, identity, review, hidden = false, refresh 
   async function run(work: () => Promise<ExecutionResult> | ExecutionResult) {
     const current=++generation.current;setBusy(true);
     try { const result=await work();if(current!==generation.current)return;setOverride(result);setVoiceHistory(h=>[...h,{input,result}].slice(-30));await refresh(); }
-    catch(error) { if(current!==generation.current)return;if(error instanceof ApiError&&error.code==='cancelled'||error instanceof DOMException&&error.name==='AbortError')return;setOverride(actions.report({ code:'execution-failed',message:error instanceof ApiError?t('diagInlineError',{title:diagnose(error).title,fix:diagnose(error).fix}):t('error.generic') })); }
+    catch(error) { if(current!==generation.current)return;if(error instanceof ApiError&&error.code==='cancelled'||error instanceof DOMException&&error.name==='AbortError')return;voice.invalidatePreview();setOverride(actions.report({ code:'execution-failed',message:error instanceof ApiError?t('diagInlineError',{title:diagnose(error).title,fix:diagnose(error).fix}):t('error.generic') })); }
     finally { if(current===generation.current){setBusy(false);setProcessingAi(false);} }
   }
   useEffect(()=>{if(review&&lastReview.current!==review.id){lastReview.current=review.id;setInput(review.input);actions.cancel();void run(()=>voice.preview(review.raw,review.input,review.selections));}},[review]);
   if (hidden) return null;
   return <section className="command-panel" aria-label={t('commandTitle')}>
     <h2>{t('commandTitle')}</h2>{group&&<p>{t('commandGroupContext',{group:group.name})}</p>}<p className="muted">{t('commandHint')}</p>
-    <VoiceControls key={group?.id??'global'} transcript={input} busy={busy} change={setInput} />
-    <form onSubmit={e => { e.preventDefault(); if(busy)return;setProcessingAi(Boolean(proxy.config.intent.model&&!localControl(input)));abort.current=new AbortController();if(localControl(input)==='help')setShowHelp(true);void run(() => submitVoice(input,abort.current!.signal)); }}>
-      <label className="field" htmlFor="khata-command"><span>{t('commandInput')}</span></label><textarea id="khata-command" data-testid="command-input" disabled={busy} required maxLength={1000} value={input} onChange={e => setInput(e.target.value)} />
-      <div className="actions"><button className="primary" disabled={busy}>{busy ? t('commandWorking') : t('commandSubmit')}</button>{busy&&processingAi&&<button type="button" onClick={()=>{generation.current++;abort.current?.abort();setOverride(voice.cancel());setBusy(false);setProcessingAi(false);}}>{t('aiCancelRequest')}</button>}<button type="button" onClick={() => setShowHelp(!showHelp)}>{t('actionHelp')}</button></div>
+    <VoiceControls key={`${group?.id??'global'}:${identity}`} transcript={input} busy={busy} change={setInput} onActive={setLiveActive} onFinal={text=>{setNormalized(text);abort.current=new AbortController();setProcessingAi(true);void run(()=>submitVoice(text,abort.current!.signal,setNormalized));}} />
+    {normalized&&<section className="normalized-instruction"><h3>{t('normalizedInstruction')}</h3><p>{normalized}</p></section>}
+    <form onSubmit={e => { e.preventDefault(); if(busy||liveActive)return;setProcessingAi(Boolean(proxy.config.intent.model&&!localControl(input)));abort.current=new AbortController();if(localControl(input)==='help')setShowHelp(true);void run(() => submitVoice(input,abort.current!.signal,setNormalized)); }}>
+      <label className="field" htmlFor="khata-command"><span>{t('commandInput')}</span></label><textarea id="khata-command" data-testid="command-input" disabled={busy||liveActive} required maxLength={1000} value={input} onChange={e => setInput(e.target.value)} />
+      <div className="actions"><button className="primary" disabled={busy||liveActive}>{busy ? t('commandWorking') : t('commandSubmit')}</button>{busy&&processingAi&&<button type="button" onClick={()=>{generation.current++;abort.current?.abort();setOverride(voice.cancel());setBusy(false);setProcessingAi(false);}}>{t('aiCancelRequest')}</button>}<button type="button" onClick={() => setShowHelp(!showHelp)}>{t('actionHelp')}</button></div>
     </form>
     <button className="command-example" onClick={() => setInput(t(group ? 'commandGroupExample' : 'commandGlobalExample'))}>{t('commandExample', { example: t(group ? 'commandGroupExample' : 'commandGlobalExample') })}</button>
     {display && <section className="action-result" data-testid="command-result" aria-live="polite">
@@ -76,10 +79,10 @@ export function CommandPanel({ group, identity, review, hidden = false, refresh 
       {display.preview?.before && <><h3>{t('before')}</h3><ExpenseDetails expense={display.preview.before} {...(group ? { group } : {})} /><h3>{t('after')}</h3></>}
       <ResultData data={display.data} {...(group ? { group } : {})} />
       {display.status === 'preview' && <><h3>{t('balanceChanges')}</h3>{Object.entries(display.balanceChanges).map(([id, value]) => <div className="balance-row" key={id}><span>{group?.members.find(m => m.id === id)?.name ?? (display.data.kind==='plan'?display.data.steps.flatMap(s=>s.group?.members??[]).find(m=>m.id===id)?.name:undefined) ?? id}</span><NumberValue value={value} /></div>)}
-        <div className="actions"><button className="primary" disabled={busy} onClick={() => void run(() => voice.pending?.token===display.preview!.token?voice.confirm(display.preview!.token):actions.confirm(display.preview!.token))}>{t('confirmAction')}</button><button disabled={busy} onClick={() => { voice.cancel();actions.cancel();setOverride(undefined);document.querySelector<HTMLTextAreaElement>('.command-panel textarea')?.focus(); }}>{t('editCommand')}</button><button disabled={busy} onClick={() =>{voice.cancel();setOverride(actions.cancel());}}>{t('cancelAction')}</button></div></>}
-      {'choices' in display && (display.choices as import('@splitvoice/shared').VoiceChoice[]|undefined)?.map(option=><button className="full" key={`${option.key}:${option.id}`} disabled={busy} onClick={()=>void run(()=>voice.choose(option.key,option.id))}>{option.label}</button>)}
-      {display.issues.flatMap(issue => issue.options ?? []).map(option => <button className="full" key={option.id} disabled={busy} onClick={() => void run(() => actions.prepare(option.action))}>{option.label}</button>)}
-      {display.status === 'completed' && display.undo && <button disabled={busy} onClick={() => void run(() => actions.prepare(display.undo))}>{t('undoAction')}</button>}
+        <div className="actions"><button className="primary" disabled={busy||liveActive} onClick={() => void run(() => voice.pending?.token===display.preview!.token?voice.confirm(display.preview!.token):actions.confirm(display.preview!.token))}>{t('confirmAction')}</button><button disabled={busy||liveActive} onClick={() => { voice.cancel();actions.cancel();setOverride(undefined);document.querySelector<HTMLTextAreaElement>('.command-panel textarea')?.focus(); }}>{t('editCommand')}</button><button disabled={busy||liveActive} onClick={() =>{voice.cancel();setOverride(actions.cancel());}}>{t('cancelAction')}</button></div></>}
+      {'choices' in display && (display.choices as import('@splitvoice/shared').VoiceChoice[]|undefined)?.map(option=><button className="full" key={`${option.key}:${option.id}`} disabled={busy||liveActive} onClick={()=>void run(()=>voice.choose(option.key,option.id))}>{option.label}</button>)}
+      {display.issues.flatMap(issue => issue.options ?? []).map(option => <button className="full" key={option.id} disabled={busy||liveActive} onClick={() => void run(() => actions.prepare(option.action))}>{option.label}</button>)}
+      {display.status === 'completed' && display.undo && <button disabled={busy||liveActive} onClick={() => void run(() => actions.prepare(display.undo))}>{t('undoAction')}</button>}
     </section>}
     {showHelp && <section className="action-help"><h3>{t('actionHelp')}</h3>{catalog().filter(e=>e.implementationStatus==='implemented').map(entry => <div className="ruled-row" key={entry.id}><div><strong>{entry.title}</strong><p>{entry.description}</p>{entry.implementationStatus === 'implemented' ? entry.parserSupport === 'english-subset' ? <button onClick={() => setInput(entry.examples[0]!)}>{entry.examples[0]}</button> : <p>{t('structuredOnly')}</p> : <p>{t('pending', { reason: entry.dependency ?? entry.description })}</p>}</div></div>)}</section>}
     <details><summary>{t('commandHistory')}</summary>{!actions.history.length && <p>{t('commandEmpty')}</p>}<ol className="command-history">{voiceHistory.map((entry,i)=><li key={`voice-${i}`}><strong>{entry.input}</strong><p>{entry.result.response}</p></li>)}{actions.history.map(entry => <li key={entry.id}><strong>{entry.input || actionRegistry[entry.result.actionId].title}</strong><p>{entry.result.response}</p></li>)}</ol></details>

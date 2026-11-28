@@ -1,3 +1,4 @@
+import {executeConfirmed} from '../../apps/proxy/src/prototype.js';
 import {test,expect,type Page} from '../../apps/web/tests/playwright.js';
 import {readFile} from 'node:fs/promises';
 test.use({actionTimeout:30000});
@@ -6,6 +7,7 @@ async function mockApi(page:Page){
  let config=structuredClone(initial),stt=0,intents=0;const savedKeys:Record<string,string>={};let rejection='';
  await page.route('**/api/**',async route=>{
   const path=new URL(route.request().url()).pathname,credentials=()=>Object.fromEntries(Object.keys(savedKeys).map(k=>[k,true]));
+  if(path==='/api/execute')return route.fulfill({json:executeConfirmed(route.request().postDataJSON())});
   if(path==='/api/health')return route.fulfill({json:{ok:true,service:'splitvoice-local-proxy',protocolVersion:1}});
   if(path==='/api/session')return route.fulfill({json:{csrf:'safe-csrf',config,credentials:credentials()}});
   if(path==='/api/config'){
@@ -39,7 +41,7 @@ test.beforeEach(async({page})=>{
   Object.defineProperty(navigator.storage,'persist',{value:async()=>true,configurable:true});
   let stops=0;Object.defineProperty(window,'micStops',{get:()=>stops});
   Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>({getTracks:()=>[{stop:()=>stops++}]})}});
-  class Recorder {static isTypeSupported(){return true;}state='inactive';mimeType='audio/webm';ondataavailable:((e:{data:Blob})=>void)|null=null;onstop:(()=>void)|null=null;start(){this.state='recording';}stop(){this.state='inactive';this.ondataavailable?.({data:new Blob(['audio-fixture'],{type:'audio/webm'})});queueMicrotask(()=>this.onstop?.());}}
+  class Recorder {static isTypeSupported(){return true;}state='inactive';mimeType='audio/wav';ondataavailable:((e:{data:Blob})=>void)|null=null;onstop:(()=>void)|null=null;start(){this.state='recording';}stop(){this.state='inactive';this.ondataavailable?.({data:new Blob(['audio-fixture'],{type:'audio/wav'})});queueMicrotask(()=>this.onstop?.());}}
   Object.defineProperty(window,'MediaRecorder',{value:Recorder});
  });
 });
@@ -48,7 +50,7 @@ test('explicit transcription, classification and dry-run review hand off to the 
  await expect(page.getByLabel('Sarvam API key (session only)',{exact:true})).toHaveValue('');await expect(page.getByLabel('groq API key (session only)',{exact:true})).toHaveValue('');
  await page.screenshot({path:info.outputPath('diagnostics-connect.png'),fullPage:true});
  const viewport=page.viewportSize()!;await page.setViewportSize({width:1280,height:900});expect(await page.locator('.app-studio').evaluate(el=>el.getBoundingClientRect().width)).toBeGreaterThan(1000);await page.screenshot({path:info.outputPath('diagnostics-desktop.png'),fullPage:true});await page.setViewportSize(viewport);
- await page.getByRole('button',{name:'Continue to transcription',exact:true}).click();await page.getByRole('button',{name:'Record command',exact:true}).click();await expect(page.getByRole('button',{name:'Stop recording',exact:true})).toBeVisible();await page.getByRole('button',{name:'Stop recording',exact:true}).click();await expect(page.getByText('Recorded clip',{exact:false})).toBeVisible();expect(api.stt()).toBe(0);expect(api.intents()).toBe(0);
+ await page.getByRole('button',{name:'Continue to transcription',exact:true}).click();await page.getByText('Or transcribe a short clip',{exact:true}).click();await page.getByRole('button',{name:'Record command',exact:true}).click();await expect(page.getByRole('button',{name:'Stop recording',exact:true})).toBeVisible();await page.getByRole('button',{name:'Stop recording',exact:true}).click();await expect(page.getByText('Recorded clip',{exact:false})).toBeVisible();expect(api.stt()).toBe(0);expect(api.intents()).toBe(0);
  expect(await page.evaluate(()=>(window as unknown as {micStops:number}).micStops)).toBeGreaterThan(0);
  await page.getByRole('button',{name:'Transcribe audio',exact:true}).click();await expect(page.getByRole('textbox',{name:'Recognized transcript',exact:true})).toHaveValue('I paid 1200 for dinner');expect(api.stt()).toBe(1);expect(api.intents()).toBe(0);await expect(page.locator('.studio-checklist')).toContainText('Sarvam: Succeeded');await page.screenshot({path:info.outputPath('diagnostics-transcript.png'),fullPage:true});
  await page.getByRole('button',{name:'Continue to classification',exact:true}).click();const before=await eventCount(page);await page.getByRole('button',{name:'Classify transcript',exact:true}).click();await expect(page.getByTestId('studio-intent')).toContainText('Structured response validated');expect(api.intents()).toBe(1);await expect(page.locator('.studio-checklist dd').nth(2)).toContainText('Succeeded');expect(await eventCount(page)).toBe(before);await page.screenshot({path:info.outputPath('diagnostics-intent.png'),fullPage:true});
@@ -65,5 +67,5 @@ test('account failures show the exact stage and safe report; typed input never c
 });
 test('speech can be configured while a custom intent endpoint is unfinished; missing steps stay blocked',async({page})=>{
  const api=await mockApi(page);await group(page);await page.getByRole('combobox',{name:'Provider',exact:true}).selectOption('custom');await page.getByLabel('Enable Sarvam microphone input',{exact:true}).check();await page.getByLabel('Sarvam API key (session only)',{exact:true}).fill('fake-speech-key');await page.getByRole('button',{name:'Save speech settings',exact:true}).click();await expect(page.getByRole('status').filter({hasText:'Speech settings saved.'})).toBeVisible();expect(api.keys.sarvam).toBe('fake-speech-key');
- await page.getByRole('button',{name:'Continue to transcription',exact:true}).click();await expect(page.getByRole('button',{name:'Transcribe audio',exact:true})).toBeDisabled();await expect(page.getByRole('button',{name:'Continue to classification',exact:true})).toBeDisabled();await page.getByRole('button',{name:'Type a transcript instead',exact:true}).click();await expect(page.getByRole('button',{name:'Classify transcript',exact:true})).toBeDisabled();expect(api.intents()).toBe(0);expect(api.stt()).toBe(0);
+ await page.getByRole('button',{name:'Continue to transcription',exact:true}).click();await page.getByText('Or transcribe a short clip',{exact:true}).click();await expect(page.getByRole('button',{name:'Transcribe audio',exact:true})).toBeDisabled();await expect(page.getByRole('button',{name:'Continue to classification',exact:true})).toBeDisabled();await page.getByRole('button',{name:'Type a transcript instead',exact:true}).click();await expect(page.getByRole('button',{name:'Classify transcript',exact:true})).toBeDisabled();expect(api.intents()).toBe(0);expect(api.stt()).toBe(0);
 });

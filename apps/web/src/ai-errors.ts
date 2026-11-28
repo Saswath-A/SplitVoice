@@ -1,6 +1,8 @@
 import {ApiError} from './ai-client.js';
 import {t,type MessageKey} from './locale.js';
 const failures:Record<string,[MessageKey,MessageKey]>={
+ 'normalization-changed-amount':['diagNormalizationTitle','diagNormalizationFix'],'stale-preview':['diagStaleTitle','diagStaleFix'],
+ 'stream-connection':['diagStreamTitle','diagStreamFix'],'stream-rejected':['diagStreamRejectedTitle','diagStreamRejectedFix'],'stream-interrupted':['diagStreamInterruptedTitle','diagStreamInterruptedFix'],'stream-incomplete':['diagStreamInterruptedTitle','diagStreamInterruptedFix'],'stream-active':['diagStreamActiveTitle','diagStreamActiveFix'],'stream-limit':['diagStreamLimitTitle','diagStreamLimitFix'],
  'empty-transcript':['studioEmptyTranscript','studioTranscriptHint'], 'proxy-incompatible':['diagProxyVersionTitle','diagProxyVersionFix'],
  'proxy-unavailable':['diagProxyTitle','diagProxyFix'], 'session-required':['diagSessionTitle','diagSessionFix'], 'csrf-rejected':['diagSessionTitle','diagSessionFix'],
  'origin-rejected':['diagOriginTitle','diagOriginFix'], 'invalid-key-format':['diagKeyFormatTitle','diagKeyFormatFix'], 'credentials-required':['diagMissingKeyTitle','diagMissingKeyFix'], 'invalid-credentials':['diagInvalidKeyTitle','diagInvalidKeyFix'],

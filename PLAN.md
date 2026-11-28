@@ -170,6 +170,33 @@ commit drafts. Verify that network use is limited to the documented AI path.
 TODO(assumption): AI/STT providers, models, proxy protocol, and configuration
 are unspecified. Resolve these before integrating external calls.
 
+## Native mobile phase — authorized extension
+
+Build `apps/mobile` (`@splitvoice/mobile`) on `phase-mobile`, using React Native
+and Expo with Android first and iOS-compatible code. This user-authorized phase
+adds native SQLite storage instead of browser IndexedDB for the mobile app.
+The existing web app and protected decision/read-back/fixture files remain intact.
+
+1. Expose a platform-neutral shared entry point without loading Dexie. Reuse
+   the schemas, engine, handlers, event validation, projections, and templates.
+2. Implement an expo-sqlite EventStore with migrations and transactional event,
+   version, and deduplication writes. Reserve modelRuns and save device settings
+   locally. Import existing web event-log backups without changing the format.
+3. Port all C1 screens to native components, preserving the ledger design,
+   bundled Latin fonts, locale keys, 48px targets, safe areas, keyboard handling,
+   and Android back navigation. Add native database/storage status.
+4. Use native TTS/voice listing, UPI linking and QR, file picking/sharing, and
+   explicit replace-only backup confirmation with an export-first offer.
+5. Run the shared EventStore contract against real SQLite, and test restart,
+   concurrency/stale writes, rollback, replay and backup round trips. Add native
+   integration flows and screenshot capture for the requested phone sizes.
+6. Run root tests and typechecking, validate the native JS bundle, and record
+   exact development/build commands. Do not download SDKs/emulators without
+   permission; report native device/screenshot checks as untested if unavailable.
+
+No WebView, accounts, server, microphone, utterance box, or AI integration is
+included in this extension.
+
 ## Completion gate for every phase
 
 - Run all available tests and required repository checks after the phase.
@@ -178,4 +205,15 @@ are unspecified. Resolve these before integrating external calls.
 - Write a phase note stating what works, what does not, and what is untested.
 - Complete the current phase gate before starting the next phase branch.
 
-This change is planning only. Implementation begins in a separate task.
+The native mobile extension follows the same completion gate.
+
+
+## Active direction override — web action foundation
+
+The web PWA is the primary target again. Native development is suspended;
+retain the existing apps/mobile implementation and earlier mobile work.
+The current authorized implementation plan is docs/WEB-ACTIONS-PLAN.md.
+The user has explicitly requested deterministic English parsing and a shared
+action catalog now; this supersedes the earlier mock-only parser limitation
+for this work. Cloud AI, proxy, microphone and native validation remain deferred.
+The existing completion gate still applies.

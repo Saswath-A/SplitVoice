@@ -65,6 +65,11 @@ it('rejects unmentioned money and dates, preserves relative dates and omitted fi
 });
 it('does not expose full financial history to the provider',async()=>{const t=await setup();const data=t.engine.minimalContext(await t.context());expect(data).not.toHaveProperty('events');expect(data).not.toHaveProperty('balances');expect(data).not.toHaveProperty('keys');expect(JSON.stringify(data)).not.toContain(t.actor);});
 
+it('keeps an incomplete instruction when the next reply supplies missing participants',async()=>{
+ const t=await setup();await t.engine.preview(wrap([],{requiresClarification:true,missingFields:['participants'],clarification:'Who should share dinner?'}),'I paid 1200 for dinner.');
+ expect(t.engine.sourceFor('Everyone.')).toBe('I paid 1200 for dinner.\nEveryone.');t.engine.cancel();expect(t.engine.sourceFor('Everyone.')).toBe('Everyone.');
+});
+
 it('rolls back every workflow table when an IndexedDB write fails, and allows a clean retry',async()=>{
  const t=await setup(true),store=t.store as DexieEventStore,before=await store.read(),versions=await store.db.groupVersions.toArray(),keys=await store.db.idempotencyKeys.toArray();
  const p=await t.engine.preview(wrap([step('CREATE_EXPENSE',{title:'Dinner',payers:[{member:'SELF',amount:'900'}],split:'equal'})]),'I paid 900 for Dinner');

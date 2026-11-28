@@ -1,8 +1,9 @@
-import { ActionSession, createCommandHandler, DexieEventStore, replay, type State } from '@splitvoice/shared';
+import { ActionSession, createCommandHandler, DexieEventStore, replay, type State,type Handler } from '@splitvoice/shared';
 
 export const store = new DexieEventStore('splitvoice', createCommandHandler({
   now: () => new Date().toISOString(), id: key => `sv:${key}`,
 }));
+export function openEventStore(handle:Handler){const connection=new DexieEventStore('splitvoice',handle);connection.db.version(2).stores({settings:'key'});return connection;}
 export const actionRuntime = { now: () => new Date().toISOString(), id: (key: string) => `sv:${key}`, key: () => crypto.randomUUID() };
 export const actions = new ActionSession(store, actionRuntime, undefined, async run => {
   await store.db.transaction('rw', store.db.modelRuns, async () => { await store.db.modelRuns.put(run); });

@@ -3,13 +3,18 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./core": "./src/core.ts",
+    "./server": "./dist/index.js"
+  },
   "scripts": {
     "test": "vitest run --testTimeout=20000",
     "typecheck": "tsc --noEmit",
     "check": "pnpm typecheck && pnpm test",
     "eval": "vitest run test/evaluation.test.ts",
-    "benchmark": "SPLITVOICE_BENCHMARK=1 vitest run test/benchmark.test.ts"
+    "benchmark": "SPLITVOICE_BENCHMARK=1 vitest run test/benchmark.test.ts",
+    "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
     "dexie": "^4.0.0",

@@ -5,10 +5,12 @@ import { resolve } from 'node:path';
 import { loadEnvFile } from 'node:process';
 import { defaultConfig,keyEnv,validateConfig,validateRequest } from './config.ts';
 import { HttpIntentProvider } from './providers.ts';
+import {interpret,executeConfirmed} from './prototype.ts';
 import { SarvamStt } from './stt.ts';
+import {attachLiveSpeech,type ConnectSpeech} from './live-stt.ts';
 import { providerIds,ProviderError,type AiConfig,type ProviderId,type Fetch } from './types.ts';
 export type Session={csrf:string;expires:number;keys:Partial<Record<ProviderId,string>>;config:AiConfig;window:number;count:number};
-export function createProxy(fetcher:Fetch=fetch,environment:NodeJS.ProcessEnv=process.env) {
+export function createProxy(fetcher:Fetch=fetch,environment:NodeJS.ProcessEnv=process.env,connectSpeech?:ConnectSpeech) {
  const sessions=new Map<string,Session>(),origins=new Set((environment.ALLOWED_ORIGINS??'http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:4173,http://localhost:4173,http://127.0.0.1:5183').split(',').map(s=>s.trim()));
  for(const origin of origins){const url=new URL(origin);if(!['localhost','127.0.0.1','[::1]'].includes(url.hostname))throw new Error('Hosted origins require a separate authenticated deployment.');}
  const json=(res:ServerResponse,status:number,data:unknown)=>{res.writeHead(status,{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'});res.end(JSON.stringify(data));};
@@ -30,7 +32,7 @@ export function createProxy(fetcher:Fetch=fetch,environment:NodeJS.ProcessEnv=pr
    let session=id?sessions.get(id):undefined;
    if(!session&&route==='/api/session'&&['GET','POST'].includes(req.method??'')){
     if(sessions.size>=100)throw new ProviderError('session-limit',429);
-    id=randomBytes(24).toString('hex');session={csrf:randomBytes(24).toString('hex'),expires:now+1800000,keys:{},config:defaultConfig(),window:now,count:0};sessions.set(id,session);
+    id=randomBytes(24).toString('hex');session={csrf:randomBytes(24).toString('hex'),expires:now+1800000,keys:{},config:defaultConfig(environment),window:now,count:0};sessions.set(id,session);
     res.setHeader('set-cookie',`splitvoice_session=${id}; HttpOnly; SameSite=Strict; Path=/api`);
    }
    if(!session)throw new ProviderError('session-required',401);session.expires=now+1800000;
@@ -66,6 +68,15 @@ export function createProxy(fetcher:Fetch=fetch,environment:NodeJS.ProcessEnv=pr
     else if(input.target==='fallback'&&session.config.fallback)json(res,200,await new HttpIntentProvider(session.config.fallback,key(session.config.fallback.provider),fetcher).testConnection(controller.signal));
     else throw new ProviderError('invalid-request',400);return;
    }
+   if(route==='/api/interpret'&&req.method==='POST'){
+    stage='normalization';provider=session.config.intent.provider;model=session.config.intent.model;
+    const input=JSON.parse((await body(req)).toString()) as Record<string,unknown>;
+    if(Object.keys(input).some(k=>!['transcript','context'].includes(k))||typeof input.transcript!=='string'||!input.transcript.trim()||input.transcript.length>8000||!input.context||typeof input.context!=='object'||Array.isArray(input.context))throw new ProviderError('invalid-request',400);
+    stage='interpretation';json(res,200,await interpret(input.transcript,input.context as Record<string,unknown>,session.config.intent,key(session.config.intent.provider),fetcher,controller.signal));return;
+   }
+   if(route==='/api/execute'&&req.method==='POST'){
+    stage='execution';json(res,200,executeConfirmed(JSON.parse((await body(req,8*1024*1024)).toString())));return;
+   }
    if(route==='/api/intent'&&req.method==='POST'){
     stage='intent';provider=session.config.intent.provider;model=session.config.intent.model;
     const request=validateRequest(JSON.parse((await body(req)).toString()));let result;
@@ -76,6 +87,7 @@ export function createProxy(fetcher:Fetch=fetch,environment:NodeJS.ProcessEnv=pr
    throw new ProviderError('not-found',404);
   } catch(error){if(!res.headersSent&&!res.destroyed){const e=error instanceof ProviderError?error:new ProviderError('invalid-request',400);json(res,e.status,{error:{code:e.code,diagnostic:{requestId,stage,retryable:e.retryable,latencyMs:Date.now()-started,...(provider?{provider}:{}),...(model?{model}:{}),...(e.upstreamStatus?{upstreamStatus:e.upstreamStatus}:{})}}});}}
  });
+ attachLiveSpeech(server,sessions,origins,environment,connectSpeech);
  server.requestTimeout=60000;server.headersTimeout=10000;return {server,sessions};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){

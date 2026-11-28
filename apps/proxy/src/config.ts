@@ -12,7 +12,7 @@ export function endpoint(config:ProviderConfig,env:NodeJS.ProcessEnv=process.env
   } else if(url.protocol!=='https:')throw new ProviderError('untrusted-endpoint',400);
   return url.href.replace(/\/$/,'');
 }
-export const defaultConfig=():AiConfig=>({intent:{provider:(providerIds.includes(process.env.DEFAULT_INTENT_PROVIDER as ProviderId)?process.env.DEFAULT_INTENT_PROVIDER:'groq') as ProviderId,model:process.env.DEFAULT_INTENT_MODEL??'',format:'json',timeoutMs:20000},fallback:null,stt:{enabled:false,model:'saaras:v4',language:'en-IN',autoDetect:true,mode:'codemix'},previewFirst:true,instantLimit:'1000',selfName:'',groupAliases:{}});
+export const defaultConfig=(environment:NodeJS.ProcessEnv=process.env):AiConfig=>({intent:{provider:(providerIds.includes(environment.DEFAULT_INTENT_PROVIDER as ProviderId)?environment.DEFAULT_INTENT_PROVIDER:'groq') as ProviderId,model:environment.DEFAULT_INTENT_MODEL??'openai/gpt-oss-20b',format:'json',timeoutMs:20000},fallback:null,stt:{enabled:Boolean(environment.SARVAM_API_KEY?.trim()),model:'saaras:v4',language:'en-IN',autoDetect:true,mode:'codemix'},previewFirst:true,instantLimit:'1000',selfName:'',groupAliases:{}});
 function object(v:unknown):Record<string,unknown>{if(!v||typeof v!=='object'||Array.isArray(v))throw new ProviderError('invalid-config',400);return v as Record<string,unknown>;}
 function keys(o:Record<string,unknown>,allowed:string[]){if(Object.keys(o).some(k=>!allowed.includes(k)))throw new ProviderError('invalid-config',400);}
 export function validateProvider(value:unknown):ProviderConfig {

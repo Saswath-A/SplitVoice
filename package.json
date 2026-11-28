@@ -3,10 +3,10 @@
   "packageManager": "pnpm@11.28.4",
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "build": "pnpm --filter @splitvoice/proxy --filter @splitvoice/web -r build",
+    "build": "pnpm --filter @splitvoice/shared build && pnpm --filter @splitvoice/proxy --filter @splitvoice/web -r build",
     "preview": "pnpm --filter @splitvoice/web preview",
     "test": "pnpm --filter @splitvoice/shared --filter @splitvoice/web --filter @splitvoice/proxy -r test",
-    "typecheck": "pnpm --filter @splitvoice/shared --filter @splitvoice/web --filter @splitvoice/proxy -r typecheck",
+    "typecheck": "pnpm --filter @splitvoice/shared build && pnpm --filter @splitvoice/shared --filter @splitvoice/web --filter @splitvoice/proxy -r typecheck",
     "test:e2e": "pnpm --filter @splitvoice/web test:e2e",
     "eval": "pnpm --filter @splitvoice/shared eval",
     "dev:web": "pnpm --filter @splitvoice/web dev",

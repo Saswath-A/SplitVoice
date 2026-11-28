@@ -1,3 +1,4 @@
+import {executeConfirmed} from '../../apps/proxy/src/prototype.js';
 import {test,expect,type Page} from '../../apps/web/tests/playwright.js';
 import {readFile} from 'node:fs/promises';
 const initial={intent:{provider:'groq',model:'',format:'json',timeoutMs:20000},fallback:null,stt:{enabled:false,model:'saaras:v4',language:'en-IN',autoDetect:true,mode:'codemix'},previewFirst:true,instantLimit:'1000',selfName:'You',groupAliases:{}};
@@ -7,11 +8,12 @@ async function mockProxy(page:Page){
  let config=structuredClone(initial),keys:Record<string,boolean>={};let calls=0,sttCalls=0;
  await page.route('**/api/**',async route=>{
   const path=new URL(route.request().url()).pathname,body=route.request().postDataJSON?.bind(route.request());
+  if(path==='/api/execute')return route.fulfill({json:executeConfirmed(route.request().postDataJSON())});
   if(path==='/api/health')return route.fulfill({json:{ok:true,service:'splitvoice-local-proxy',protocolVersion:1}});
   if(path==='/api/session')return route.fulfill({json:{csrf:'test-csrf',config,credentials:keys}});
   if(path==='/api/config'){const input=body!() as {config:typeof config;keys:Record<string,string>};config=input.config;keys=Object.fromEntries(Object.keys(input.keys??{}).map(k=>[k,true]));return route.fulfill({json:{credentials:keys}});}
   if(path==='/api/stt'){sttCalls++;return route.fulfill({json:{transcript:'நான் dinner க்கு 1200 paid',language:'ta-IN',latencyMs:22}});}
-  if(path==='/api/intent'){
+  if(path==='/api/intent'||path==='/api/interpret'){
    calls++;const input=body!() as {transcript:string};let raw:unknown;
    if(input.transcript.includes('Goa trip'))raw=plan([step('CREATE_GROUP',{name:'Goa trip'},'g'),step('ADD_MEMBERS',{names:['SELF','Arun','Ravi']},'m',{dependsOn:['g'],group:{ref:'g',entity:'group'}}),step('CREATE_EXPENSE',{title:'hotel',payers:[{member:'SELF',amount:'3000'}],split:'equal'},'e',{dependsOn:['g','m'],group:{ref:'g',entity:'group'}})]);
    else if(input.transcript.includes('Change dinner'))raw=plan([step('UPDATE_EXPENSE',{expense:'dinner',changes:{total:'1500'}})]);
@@ -20,7 +22,7 @@ async function mockProxy(page:Page){
    else if(input.transcript.includes('Arun paid'))raw=plan([step('CREATE_EXPENSE',{title:'taxi',payers:[{member:'Arun',amount:'900'}],split:'equal'})]);
    else if(input.transcript.includes('broken'))raw={sql:'DROP TABLE'};
    else raw=plan([step('CREATE_EXPENSE',{title:'dinner',payers:[{member:'SELF',amount:'1200'}],split:'equal'})]);
-   return route.fulfill({json:{raw,provider:'groq',model:'mock-browser-provider',latencyMs:15,usage:{inputTokens:12,outputTokens:8}}});
+   return route.fulfill({json:{raw,normalizedInstruction:input.transcript,provider:'groq',model:'mock-browser-provider',latencyMs:15,usage:{inputTokens:12,outputTokens:8}}});
   }
   return route.fulfill({status:404,json:{error:{code:'not-found'}}});
  });
@@ -66,22 +68,29 @@ test('ambiguous AI entities, malformed output, and cancelled previews never chan
  await command(page,'Arun paid 900 for taxi');await expect(page.getByTestId('command-result')).toContainText('Choose the exact existing entity');await expect(page.getByTestId('command-result').getByRole('button',{name:/Arun/})).toHaveCount(2);
  await page.screenshot({path:info.outputPath('voice-ambiguity.png'),fullPage:true});
  await page.getByTestId('command-result').getByRole('button',{name:/Arun/}).first().click();await expect(page.getByRole('button',{name:'Confirm action',exact:true})).toBeVisible();await page.getByRole('button',{name:'Cancel action',exact:true}).click();
- await command(page,'broken response');await expect(page.getByTestId('command-result')).toContainText('The provider did not return a valid action plan.');
+ await command(page,'broken response');await expect(page.getByTestId('command-result')).toContainText('The provider returned an invalid action plan.');
  for(const row of await page.getByTestId('balance-row').all())await expect(row.locator('.money')).toHaveText('0.00');
 });
 test('microphone lifecycle displays an editable transcript, stops tracks, and requires review',async({page},info)=>{
  const api=await mockProxy(page);
+ await page.routeWebSocket('**/api/stt/live',ws=>{
+  ws.send(JSON.stringify({event:'ready'}));let first=true;ws.onMessage(message=>{
+   if(typeof message!=='string'&&first){first=false;ws.send(JSON.stringify({event:'transcript.partial',utterance_idx:0,text:'நான் dinner க்கு 1200 paid'}));}
+   if(message==='end'){ws.send(JSON.stringify({event:'transcript.final',utterance_idx:0,text:'I paid 1200 for dinner'}));ws.send(JSON.stringify({event:'done'}));}
+  });
+ });
  await page.addInitScript(()=>{
   let stopped=0;(window as unknown as {stopped:()=>number}).stopped=()=>stopped;
-  Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>({getTracks:()=>[{stop:()=>stopped++}]})}});
-  class Recorder {static isTypeSupported(){return true;}state='inactive';mimeType='audio/webm';ondataavailable:((e:{data:Blob})=>void)|null=null;onstop:(()=>void)|null=null;onerror:(()=>void)|null=null;start(){this.state='recording';}stop(){this.state='inactive';this.ondataavailable?.({data:new Blob(['fake-audio'],{type:'audio/webm'})});queueMicrotask(()=>this.onstop?.());}}
-  Object.defineProperty(window,'MediaRecorder',{value:Recorder});
+  Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>{
+   const context=new AudioContext(),tone=context.createOscillator(),destination=context.createMediaStreamDestination();tone.connect(destination);tone.start();await context.resume();
+   const track=destination.stream.getTracks()[0]!,stop=track.stop.bind(track);track.stop=()=>{stopped++;stop();tone.stop();void context.close();};return destination.stream;
+  }}});
  });
  await page.goto('/');await configure(page);await createFriends(page);
- await page.getByRole('button',{name:'Record command',exact:true}).click();await expect(page.getByRole('button',{name:'Stop recording',exact:true})).toBeVisible();await page.screenshot({path:info.outputPath('voice-recording.png'),fullPage:true});
- await page.getByRole('button',{name:'Stop recording',exact:true}).click();await expect(page.getByTestId('command-input')).toHaveValue('நான் dinner க்கு 1200 paid');expect(api.sttCalls()).toBe(1);expect(api.calls()).toBe(0);expect(await page.evaluate(()=>(window as unknown as {stopped:()=>number}).stopped())).toBeGreaterThan(0);
+ await page.getByRole('button',{name:'Start live transcription',exact:true}).click();await expect(page.getByRole('button',{name:'Stop and finish transcript',exact:true})).toBeVisible();await page.screenshot({path:info.outputPath('voice-recording.png'),fullPage:true});
+ await expect(page.locator('.live-caption')).toContainText('1200');await page.getByRole('button',{name:'Stop and finish transcript',exact:true}).click();await expect(page.getByTestId('command-input')).toHaveValue('I paid 1200 for dinner');await expect(page.getByRole('button',{name:'Confirm action',exact:true})).toBeVisible();expect(api.sttCalls()).toBe(0);expect(api.calls()).toBe(1);expect(await page.evaluate(()=>(window as unknown as {stopped:()=>number}).stopped())).toBeGreaterThan(0);
  await page.getByTestId('command-input').fill('I paid 1200 for dinner');await page.getByRole('button',{name:'Review command',exact:true}).click();await expect(page.getByTestId('command-result')).toContainText('400.00');await page.screenshot({path:info.outputPath('voice-transcript-preview.png'),fullPage:true});await page.getByRole('button',{name:'Confirm action',exact:true}).click();await expect(page.getByTestId('balance-row').filter({hasText:'You'})).toContainText('+800.00');
- await page.getByRole('button',{name:'Record command',exact:true}).click();await page.getByRole('button',{name:'Cancel recording or transcription',exact:true}).click();expect(api.sttCalls()).toBe(1);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.getByRole('button',{name:'Start live transcription',exact:true}).click();await page.getByRole('button',{name:'Cancel recording or transcription',exact:true}).click();expect(api.sttCalls()).toBe(0);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 
 

@@ -1,4 +1,5 @@
 import { intentRequest, parseIntent, type IntentProvider, type IntentResult, type SttProvider, type VoicePreferences } from '@splitvoice/shared';
+import {microphoneWav} from './pcm.js';
 import type { AiConfig } from '../../proxy/src/types.js';
 export type { AiConfig };
 export {providerIds as providers} from '../../proxy/src/types.js';
@@ -82,7 +83,10 @@ export class ProxyIntentProvider implements IntentProvider {
 }
 export class SarvamProxyStt implements SttProvider {
  async transcribe(audio:Blob,_options:{model:string;language:string;mode:string},signal?:AbortSignal){
-  const started=performance.now(),form=new FormData();form.set('file',audio,'utterance.webm');
+  const started=performance.now(),form=new FormData();
+  try{audio=await microphoneWav(audio);}catch{throw new ApiError('invalid-audio');}
+  if(signal?.aborted)throw new ApiError('cancelled');
+  form.set('file',audio,audio.type==='audio/wav'?'utterance.wav':'utterance.webm');
   try{const result=await proxy.call('/stt',form,signal) as {transcript:string;language:string|null;latencyMs:number};proxy.last={raw:null,provider:'sarvam-stt',model:proxy.config.stt.model,latencyMs:result.latencyMs};return result;}
   catch(error){proxy.last={error:error instanceof ApiError?error.code:'request-failed',latencyMs:Math.round(performance.now()-started)};throw error;}
  }
