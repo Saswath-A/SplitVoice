@@ -29,11 +29,12 @@ const changesSchema = z.strictObject({
   items: z.array(allocationSchema).optional(), tax: amountSchema.optional(),
   service: amountSchema.optional(), tip: amountSchema.optional(),
 });
+export const expensePatchSchema = changesSchema;
 const envelope = {
   source: z.enum(['ui', 'voice', 'ai']), actor: idSchema, idempotencyKey: idSchema,
 };
 const groupContext = { groupId: idSchema.optional() };
-export const commandSchema = z.discriminatedUnion('type', [
+export const singleCommandSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...envelope, type: z.literal('CreateGroup'), name: nameSchema }),
   z.strictObject({ ...envelope, type: z.literal('AddMember'), groupId: idSchema, name: nameSchema }),
   z.strictObject({ ...envelope, type: z.literal('AddNickname'), memberId: idSchema, nickname: nameSchema }),
@@ -44,14 +45,22 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...envelope, ...groupContext, type: z.literal('CommitDraft') }),
   z.strictObject({ ...envelope, ...groupContext, type: z.literal('MarkPaid'), from: idSchema, to: idSchema, amount: amountSchema.refine(n => n > 0) }),
   z.strictObject({ ...envelope, type: z.literal('LogPersonal'), title: nameSchema, amount: amountSchema }),
+  z.strictObject({ ...envelope, type: z.literal('RenameGroup'), groupId: idSchema, name: nameSchema }),
+  z.strictObject({ ...envelope, type: z.literal('RenameMember'), groupId: idSchema, memberId: idSchema, name: nameSchema }),
+  z.strictObject({ ...envelope, type: z.literal('ReversePayment'), groupId: idSchema, paymentEventId: idSchema }),
+  z.strictObject({ ...envelope, type: z.literal('EditPayment'), groupId: idSchema, paymentEventId: idSchema, from: idSchema, to: idSchema, amount: amountSchema.refine(n => n > 0) }),
 ]);
+export const commandSchema = z.union([singleCommandSchema, z.strictObject({
+  ...envelope, type: z.literal('Batch'), groupId: idSchema,
+  commands: z.array(singleCommandSchema).min(1).max(10),
+})]);
 export type Command = z.infer<typeof commandSchema>;
 export type ExpenseInput = z.infer<typeof expenseInputSchema>;
 
 export type RejectionCode = 'invalid-command' | 'unknown-group' | 'unknown-member' |
   'ambiguous-member' | 'invalid-money' | 'invalid-split' | 'payer-mismatch' |
   'unknown-expense' | 'draft-open' | 'no-draft' | 'ui-only' | 'nothing-to-undo' |
-  'stale-version' | 'version-required' | 'invalid-version';
+  'stale-version' | 'version-required' | 'invalid-version' | 'unknown-payment';
 export type Rejection = { ok: false; code: RejectionCode; details?: unknown };
 export class DomainError extends Error {
   constructor(public code: RejectionCode, public details?: unknown) { super(code); }

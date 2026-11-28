@@ -13,6 +13,7 @@ export const expenseEventSchema = z.strictObject({
 const meta = {
   id: eventId, at: z.iso.datetime({ offset: true }), groupId: eventId.nullable(),
   actor: idSchema, source: z.enum(['ui', 'voice', 'ai']), idempotencyKey: idSchema,
+  batchIndex: z.number().int().min(0).max(9).optional(),
 };
 export const eventSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...meta, type: z.literal('GroupCreated'), group: z.strictObject({ id: eventId, name: idSchema, members: z.array(member) }) }),
@@ -26,6 +27,9 @@ export const eventSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...meta, type: z.literal('DraftClosed') }),
   z.strictObject({ ...meta, type: z.literal('PaymentRecorded'), from: eventId, to: eventId, amount: amountSchema.refine(n => n > 0) }),
   z.strictObject({ ...meta, type: z.literal('PersonalLogged'), title: idSchema, amount: amountSchema }),
+  z.strictObject({ ...meta, type: z.literal('GroupRenamed'), name: idSchema }),
+  z.strictObject({ ...meta, type: z.literal('MemberRenamed'), memberId: eventId, name: idSchema }),
+  z.strictObject({ ...meta, type: z.literal('PaymentReversed'), paymentEventId: eventId }),
 ]);
 export const eventLogSchema = z.array(eventSchema);
 
@@ -54,6 +58,11 @@ function commandFor(batch: Event[]) {
     case 'DraftClosed': throw new Error('Standalone draft closure');
     case 'PaymentRecorded': return { ...context, type: 'MarkPaid', groupId, from: first.from, to: first.to, amount: first.amount };
     case 'PersonalLogged': return { ...context, type: 'LogPersonal', title: first.title, amount: first.amount };
+    case 'GroupRenamed': return { ...context, type: 'RenameGroup', groupId, name: first.name };
+    case 'MemberRenamed': return { ...context, type: 'RenameMember', groupId, memberId: first.memberId, name: first.name };
+    case 'PaymentReversed': return batch[1]?.type === 'PaymentRecorded'
+      ? { ...context, type: 'EditPayment', groupId, paymentEventId: first.paymentEventId, from: batch[1].from, to: batch[1].to, amount: batch[1].amount }
+      : { ...context, type: 'ReversePayment', groupId, paymentEventId: first.paymentEventId };
   }
 }
 function canonical(value: unknown): string {
@@ -63,26 +72,23 @@ function canonical(value: unknown): string {
     .map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(',')}}`;
   return JSON.stringify(value);
 }
-export type ValidatedLog = { events: Event[]; state: State; versions: Map<string, number>; batches: Event[][] };
-export function validateEventLog(json: string): ValidatedLog {
-  const events: Event[] = eventLogSchema.parse(JSON.parse(json));
-  const ids = new Set<string>(), keys = new Set<string>();
-  const versions = new Map<string, number>();
-  const batches: Event[][] = [];
-  let state = initialState();
-  for (let i = 0; i < events.length;) {
-    const first = events[i]!;
-    if (keys.has(first.idempotencyKey)) throw new Error('Noncontiguous command key');
-    keys.add(first.idempotencyKey);
-    const batch: Event[] = [];
-    do { batch.push(events[i++]!); } while (events[i]?.idempotencyKey === first.idempotencyKey);
-    for (const event of batch) {
-      if (ids.has(event.id)) throw new Error('Duplicate event ID');
-      ids.add(event.id);
-      if (event.actor !== first.actor || event.source !== first.source || event.at !== first.at || event.groupId !== first.groupId) {
-        throw new Error('Inconsistent command batch');
-      }
+function verifyBatch(state: State, batch: Event[]): State {
+  const first = batch[0]!;
+  if (batch.some(e => e.batchIndex !== undefined)) {
+    let next = state, cursor = 0, index = 0;
+    while (cursor < batch.length) {
+      if (batch[cursor]!.batchIndex !== index || index >= 10) throw new Error('Invalid batch index');
+      const part: Event[] = [];
+      do {
+        const { batchIndex: _index, ...event } = batch[cursor++]!;
+        part.push({ ...event, idempotencyKey: `${first.idempotencyKey}:part:${index}` });
+      } while (cursor < batch.length && batch[cursor]!.batchIndex === index);
+      const command = commandFor(part);
+      if (!['CreateExpense', 'EditExpense', 'DeleteExpense', 'MarkPaid', 'ReversePayment', 'EditPayment', 'AddMember'].includes(command.type)) throw new Error('Invalid batch command');
+      next = verifyBatch(next, part); index++;
     }
+    return next;
+  }
     if (first.type === 'GroupCreated' && Object.hasOwn(state.groups, first.group.id)) throw new Error('Duplicate group');
     if (first.type === 'MemberAdded' && Object.values(state.groups).some(g => g.members.some(m => m.id === first.member.id))) throw new Error('Duplicate member');
     for (const event of batch) {
@@ -108,7 +114,30 @@ export function validateEventLog(json: string): ValidatedLog {
     const command = commandSchema.parse(commandFor(batch));
     const result = handler(state, command);
     if (!result.ok || canonical(result.events) !== canonical(batch)) throw new Error('Invalid event transition or calculation');
-    state = batch.reduce(evolve, state);
+    return batch.reduce(evolve, state);
+}
+
+export type ValidatedLog = { events: Event[]; state: State; versions: Map<string, number>; batches: Event[][] };
+export function validateEventLog(json: string): ValidatedLog {
+  const events: Event[] = eventLogSchema.parse(JSON.parse(json));
+  const ids = new Set<string>(), keys = new Set<string>();
+  const versions = new Map<string, number>();
+  const batches: Event[][] = [];
+  let state = initialState();
+  for (let i = 0; i < events.length;) {
+    const first = events[i]!;
+    if (keys.has(first.idempotencyKey)) throw new Error('Noncontiguous command key');
+    keys.add(first.idempotencyKey);
+    const batch: Event[] = [];
+    do { batch.push(events[i++]!); } while (events[i]?.idempotencyKey === first.idempotencyKey);
+    for (const event of batch) {
+      if (ids.has(event.id)) throw new Error('Duplicate event ID');
+      ids.add(event.id);
+      if (event.actor !== first.actor || event.source !== first.source || event.at !== first.at || event.groupId !== first.groupId) {
+        throw new Error('Inconsistent command batch');
+      }
+    }
+    state = verifyBatch(state, batch);
     for (const groupId of Object.keys(state.groups)) {
       const net = Object.values(balances(state, groupId));
       if (net.reduce((total, n) => total + BigInt(n), 0n) !== 0n) throw new Error('Unbalanced group');
@@ -119,5 +148,5 @@ export function validateEventLog(json: string): ValidatedLog {
   return { events, state, versions, batches };
 }
 
-export type ImportOptions = { confirmReplace: boolean };
-export type ImportResult = { ok: true; eventCount: number } | { ok: false; code: 'invalid-import' | 'confirmation-required' };
+export type ImportOptions = { confirmReplace: boolean; expectedLog?: string };
+export type ImportResult = { ok: true; eventCount: number } | { ok: false; code: 'invalid-import' | 'confirmation-required' | 'stale-import' };

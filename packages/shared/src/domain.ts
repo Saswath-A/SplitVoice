@@ -18,13 +18,18 @@ type Payload =
   | { type: 'DraftClosed' }
   | { type: 'PaymentRecorded'; from: string; to: string; amount: number }
   | { type: 'PersonalLogged'; title: string; amount: number };
-export type Event = Payload & {
+type AdditionalPayload = { type: 'GroupRenamed'; name: string } |
+  { type: 'MemberRenamed'; memberId: string; name: string } |
+  { type: 'PaymentReversed'; paymentEventId: string };
+export type Event = (Payload | AdditionalPayload) & {
   id: string; at: string; groupId: string | null; actor: string;
   source: Command['source']; idempotencyKey: string;
+  batchIndex?: number | undefined;
 };
 export type LedgerEntry = {
   eventId: string; at: string; groupId: string; type: 'expense' | 'reversal' | 'payment';
   expenseId?: string; deltas: Record<string, number>;
+  paymentEventId?: string;
 };
 export type State = {
   groups: Record<string, Group>;
@@ -44,6 +49,15 @@ export function evolve(state: State, event: Event): State {
       ...(expenseId === undefined ? {} : { expenseId }) });
   };
   switch (event.type) {
+    case 'GroupRenamed': next.groups[groupId]!.name = event.name; break;
+    case 'MemberRenamed': next.groups[groupId]!.members.find(m => m.id === event.memberId)!.name = event.name; break;
+    case 'PaymentReversed': {
+      const original = settlementHistory(next, groupId).find(p => p.id === event.paymentEventId && !p.reversed);
+      if (!original) throw new Error('Invalid replay: payment reversal');
+      entry('reversal', { [original.from]: -original.amount, [original.to]: original.amount });
+      next.ledger[next.ledger.length - 1]!.paymentEventId = event.paymentEventId;
+      break;
+    }
     case 'GroupCreated': next.groups[event.group.id] = structuredClone(event.group); break;
     case 'MemberAdded': next.groups[groupId]!.members.push(structuredClone(event.member)); break;
     case 'NicknameAdded': next.groups[groupId]!.members.find(m => m.id === event.memberId)!.nicknames.push(event.nickname); break;
@@ -79,6 +93,13 @@ export function evolve(state: State, event: Event): State {
   return next;
 }
 export function replay(events: readonly Event[]): State { return events.reduce(evolve, initialState()); }
+export function settlementHistory(state: State, groupId: string) {
+  return state.ledger.filter(e => e.groupId === groupId && e.type === 'payment').map(e => {
+    const from = Object.entries(e.deltas).find(([, n]) => n > 0)!, to = Object.entries(e.deltas).find(([, n]) => n < 0)!;
+    return { id: e.eventId, from: from[0], to: to[0], amount: from[1], at: e.at,
+      reversed: state.ledger.some(r => r.groupId === groupId && r.paymentEventId === e.eventId) };
+  });
+}
 
 export function balances(state: State, groupId: string): Record<string, number> {
   const group = state.groups[groupId];
@@ -157,8 +178,25 @@ export function createCommandHandler(runtime: Runtime) {
     if (!parsed.success) return { ok: false, code: 'invalid-command', details: parsed.error.issues };
     const command = parsed.data;
     try {
+      if (command.type === 'Batch') {
+        const at = runtime.now();
+        let current = state;
+        const events: Event[] = [];
+        for (const [index, child] of command.commands.entries()) {
+          if (!['CreateExpense', 'EditExpense', 'DeleteExpense', 'MarkPaid', 'ReversePayment', 'EditPayment', 'AddMember'].includes(child.type) ||
+            child.actor !== command.actor || child.source !== command.source || child.idempotencyKey !== `${command.idempotencyKey}:part:${index}`) {
+            throw new DomainError('invalid-command');
+          }
+          const result = handle(current, child);
+          if (!result.ok) return result;
+          if (result.events.some(e => e.groupId !== command.groupId)) throw new DomainError('unknown-group');
+          const part = result.events.map(e => ({ ...e, at, idempotencyKey: command.idempotencyKey, batchIndex: index }));
+          current = part.reduce(evolve, current); events.push(...part);
+        }
+        return { ok: true, events };
+      }
       let groupId: string | null = null;
-      const payloads: Payload[] = [];
+      const payloads: (Payload | AdditionalPayload)[] = [];
       if (command.type === 'CreateGroup') {
         groupId = runtime.id(`${command.idempotencyKey}:group`);
         payloads.push({ type: 'GroupCreated', group: { id: groupId, name: command.name, members: [] } });
@@ -174,6 +212,24 @@ export function createCommandHandler(runtime: Runtime) {
         groupId = group.id;
         const draft = state.drafts[groupId];
         switch (command.type) {
+          case 'RenameGroup': payloads.push({ type: 'GroupRenamed', name: command.name }); break;
+          case 'RenameMember': {
+            if (!group.members.some(m => m.id === command.memberId)) throw new DomainError('unknown-member');
+            payloads.push({ type: 'MemberRenamed', memberId: command.memberId, name: command.name }); break;
+          }
+          case 'ReversePayment':
+          case 'EditPayment': {
+            if (command.source !== 'ui') throw new DomainError('ui-only');
+            const payment = settlementHistory(state, groupId).find(p => p.id === command.paymentEventId && !p.reversed);
+            if (!payment) throw new DomainError('unknown-payment');
+            payloads.push({ type: 'PaymentReversed', paymentEventId: payment.id });
+            if (command.type === 'EditPayment') {
+              const from = resolveMember(group, command.from, command.actor), to = resolveMember(group, command.to, command.actor);
+              if (from === to) throw new DomainError('invalid-split');
+              payloads.push({ type: 'PaymentRecorded', from, to, amount: command.amount });
+            }
+            break;
+          }
           case 'AddMember': payloads.push({ type: 'MemberAdded', member: { id: runtime.id(`${command.idempotencyKey}:member`), name: command.name, nicknames: [] } }); break;
           case 'CreateExpense': {
             if (draft) throw new DomainError('draft-open');
@@ -243,7 +299,7 @@ export function createCommandHandler(runtime: Runtime) {
 }
 
 export type Handler = ReturnType<typeof createCommandHandler>;
-export type WriteOptions = { expectedVersion: number };
+export type WriteOptions = { expectedVersion: number; expectedGroupLog?: string };
 type MaybePromise<T> = T | Promise<T>;
 export interface EventStore {
   read(): MaybePromise<readonly Event[]>;
@@ -257,7 +313,7 @@ export function logVersion(events: readonly Event[], groupId: string): number {
   return new Set(events.filter(e => e.groupId === groupId).map(e => e.idempotencyKey)).size;
 }
 export function checkWriteVersion(state: State, command: Command, options: WriteOptions | undefined,
-  version: (groupId: string) => number, required = false): Rejection | undefined {
+  version: (groupId: string) => number, required = false, events?: readonly Event[]): Rejection | undefined {
   if (options && (!Number.isSafeInteger(options.expectedVersion) || options.expectedVersion < 0)) {
     return { ok: false, code: 'invalid-version' };
   }
@@ -275,6 +331,7 @@ export function checkWriteVersion(state: State, command: Command, options: Write
   if (!options) return required ? { ok: false, code: 'version-required' } : undefined;
   const actualVersion = version(groupId);
   if (actualVersion !== options.expectedVersion) return { ok: false, code: 'stale-version', details: { groupId, actualVersion } };
+  if (options.expectedGroupLog !== undefined && options.expectedGroupLog !== JSON.stringify(events?.filter(e => e.groupId === groupId))) return { ok: false, code: 'stale-version', details: { groupId, actualVersion } };
 }
 /** Synchronous atomic batches; dedupe is global per command key, including after replay. */
 export class InMemoryEventStore implements EventStore {
@@ -285,6 +342,7 @@ export class InMemoryEventStore implements EventStore {
   exportJson(): string { return JSON.stringify(this.events); }
   importJson(json: string, options: ImportOptions): ImportResult {
     if (!options.confirmReplace) return { ok: false, code: 'confirmation-required' };
+    if (options.expectedLog !== undefined && options.expectedLog !== this.exportJson()) return { ok: false, code: 'stale-import' };
     try {
       const { events } = validateEventLog(json);
       this.events = structuredClone(events);
@@ -297,7 +355,7 @@ export class InMemoryEventStore implements EventStore {
     const existing = this.events.filter(e => e.idempotencyKey === parsed.data.idempotencyKey);
     if (existing.length) return { ok: true, events: structuredClone(existing) };
     const state = replay(this.events);
-    const rejection = checkWriteVersion(state, parsed.data, options, id => this.version(id));
+    const rejection = checkWriteVersion(state, parsed.data, options, id => this.version(id), false, this.events);
     if (rejection) return rejection;
     const result = this.handle(state, parsed.data);
     if (result.ok) this.events.push(...structuredClone(result.events));

@@ -2,7 +2,12 @@
   "private": true,
   "packageManager": "pnpm@11.28.4",
   "scripts": {
-    "test": "pnpm -r test",
-    "typecheck": "pnpm -r typecheck"
+    "dev": "pnpm --filter @splitvoice/web dev",
+    "build": "pnpm --filter @splitvoice/web build",
+    "preview": "pnpm --filter @splitvoice/web preview",
+    "test": "pnpm --filter @splitvoice/shared --filter @splitvoice/web -r test",
+    "typecheck": "pnpm --filter @splitvoice/shared --filter @splitvoice/web -r typecheck",
+    "test:e2e": "pnpm --filter @splitvoice/web test:e2e",
+    "eval": "pnpm --filter @splitvoice/shared eval"
   }
 }

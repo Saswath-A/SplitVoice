@@ -1,10 +1,10 @@
-# SplitVoice web — Phase C1
+# SplitVoice web — active target
 
 Run all commands from the workspace root. Node 26 and pnpm 11.28.4 are expected.
 
 ```sh
-pnpm install
-pnpm --filter @splitvoice/web dev
+pnpm --filter @splitvoice/web... install
+pnpm dev
 ```
 
 The development app is at `http://127.0.0.1:5173`. The app runs command handlers
@@ -16,7 +16,7 @@ added in schema version 2. Existing Phase B tables are retained.
 The UI uses the specified khata palette, ruled ledger rows, right-aligned money,
 and a single shadow on the confirmation slip. Noto Sans and IBM Plex Mono are
 copied from the repository fonts and served locally. No remote fonts or assets
-are required. All authored UI strings use `src/locale.ts`; financial parsing,
+are required. Authored UI strings use `src/locale.ts` and the shared action locale maps; financial parsing,
 calculations, read-back, and exact UPI amounts come from the shared package.
 
 Amounts entered into the form are rupees, including the total and payer amounts.
@@ -94,7 +94,25 @@ The production build generates a manifest and service worker and precaches
 the app and local fonts. The e2e suite includes an offline reload check.
 The service worker is enabled in production/preview, not in Vite development.
 
-TODO(assumption): UPI IDs are entered at settlement time because the command
+UPI IDs are entered at settlement time because the command
 schemas do not define member payment addresses. UI form previews are temporary;
-only pressing Save appends the expense. Persisted voice/AI drafts and their
-utterance interface remain in C2.
+only pressing Save appends the expense. The typed action interface is now available. Cloud parsing and microphone input remain deferred.
+
+
+## Web action foundation
+
+The root development/build/preview commands now target this application.
+Manual expense creation, groups/members, settlement, undo, personal logging,
+backup export and confirmed restore use the shared ActionSession. An explicit
+confirmation is required for manual undo, settlement and personal mutations.
+The shared registry defines supported operations, strict schemas, confirmation
+rules, previews, execution and pending domain dependencies. Normal UI uses
+structured results; JSON diagnostics are opt-in with ?dev=1.
+
+Command history and conversational references are held in memory and cleared
+when group or identity changes. The event log and selected identity persist.
+Dates in search refer to recording dates in the local timezone, because the
+current model has no editable occurrence-date field. See ../../docs/ACTIONS.md.
+
+Use PW_PORT=5183 for isolated browser verification if 5173 already has a dev
+server. Reusing a development server cannot verify PWA offline behavior.

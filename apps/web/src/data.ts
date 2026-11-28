@@ -1,8 +1,12 @@
-import { createCommandHandler, DexieEventStore, replay, type State } from '@splitvoice/shared';
+import { ActionSession, createCommandHandler, DexieEventStore, replay, type State } from '@splitvoice/shared';
 
 export const store = new DexieEventStore('splitvoice', createCommandHandler({
   now: () => new Date().toISOString(), id: key => `sv:${key}`,
 }));
+export const actionRuntime = { now: () => new Date().toISOString(), id: (key: string) => `sv:${key}`, key: () => crypto.randomUUID() };
+export const actions = new ActionSession(store, actionRuntime, undefined, async run => {
+  await store.db.transaction('rw', store.db.modelRuns, async () => { await store.db.modelRuns.put(run); });
+});
 // C1 adds device preferences; the four Phase B tables remain intact.
 store.db.version(2).stores({ settings: 'key' });
 export const settings = store.db.table<{ key: string; value: string }, string>('settings');

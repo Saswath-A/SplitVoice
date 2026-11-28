@@ -6,7 +6,7 @@ import { validateEventLog, type ImportOptions, type ImportResult } from './event
 type EventRow = { sequence?: number; event: Event };
 type GroupVersion = { groupId: string; version: number };
 type IdempotencyRecord = { key: string; sequences: number[] };
-/** Schema reserved for C2. Never includes recorded audio or API keys. */
+/** Local parser diagnostics. Never includes recorded audio or API keys. */
 export type ModelRun = {
   id: string; input: string; rawOutput: string; accepted: unknown[];
   rejected: unknown[]; latencyMs: number; modelId: string;
@@ -49,9 +49,9 @@ export class DexieEventStore implements EventStore {
         if (rows.some(row => !row)) throw new Error('Corrupt idempotency record');
         return { ok: true, events: rows.map(row => row!.event) };
       }
-      const state = replay(await this.read());
+      const events = await this.read(), state = replay(events);
       const versions = new Map((await this.db.groupVersions.toArray()).map(row => [row.groupId, row.version]));
-      const rejection = checkWriteVersion(state, command, options, id => versions.get(id) ?? 0, true);
+      const rejection = checkWriteVersion(state, command, options, id => versions.get(id) ?? 0, true, events);
       if (rejection) return rejection;
       const result = this.handle(state, command);
       if (!result.ok) return result;
@@ -70,7 +70,8 @@ export class DexieEventStore implements EventStore {
     catch { return { ok: false, code: 'invalid-import' }; }
     // No external awaits inside this transaction; any storage failure rolls back
     // the clear, event insertion, and derived metadata replacement together.
-    await this.db.transaction('rw', this.db.tables, async () => {
+    return this.db.transaction('rw', this.db.tables, async (): Promise<ImportResult> => {
+      if (options.expectedLog !== undefined && JSON.stringify(await this.read()) !== options.expectedLog) return { ok: false, code: 'stale-import' };
       await this.db.events.clear();
       await this.db.groupVersions.clear();
       await this.db.idempotencyKeys.clear();
@@ -83,7 +84,7 @@ export class DexieEventStore implements EventStore {
         index += batch.length;
         return { key: batch[0]!.idempotencyKey, sequences: batchSequences };
       }));
+      return { ok: true, eventCount: validated.events.length };
     });
-    return { ok: true, eventCount: validated.events.length };
   }
 }

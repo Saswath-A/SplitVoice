@@ -36,6 +36,7 @@ async function balancesAre(page: Page, values: string[]) {
 }
 
 test.beforeEach(async ({ page }) => {
+  page.on('dialog', dialog => void dialog.accept());
   await page.addInitScript(() => {
     Object.defineProperty(navigator.storage, 'persist', { value: async () => true, configurable: true });
     Object.defineProperty(window.speechSynthesis, 'getVoices', { value: () => [], configurable: true });
@@ -75,12 +76,14 @@ test('golden form, undo, exact UPI settlement, and backup round trip', async ({ 
   const backupPath = info.outputPath('backup.json');
   await download.saveAs(backupPath);
   await page.getByLabel('Choose backup JSON', { exact: true }).setInputFiles({ name: 'empty.json', mimeType: 'application/json', buffer: Buffer.from('[]') });
+  await expect(page.getByText('Ready to import: empty.json', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Replace with backup', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Export current data first', exact: true })).toBeVisible();
   await page.getByLabel('I understand this will replace all current data.', { exact: true }).check();
   await page.getByRole('button', { name: 'Replace with backup', exact: true }).click();
   await expect(page.getByText('Backup imported and balances verified.', { exact: true })).toBeVisible();
   await page.getByLabel('Choose backup JSON', { exact: true }).setInputFiles(backupPath);
+  await expect(page.getByText('Ready to import: backup.json', { exact: true })).toBeVisible();
   await page.getByLabel('I understand this will replace all current data.', { exact: true }).check();
   await page.getByRole('button', { name: 'Replace with backup', exact: true }).click();
   await expect(page.getByText('Backup imported and balances verified.', { exact: true })).toBeVisible();
@@ -104,6 +107,7 @@ test('invalid backup changes no data and missing English voice shows text', asyn
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByRole('button', { name: 'Backup', exact: true }).click();
   await page.getByLabel('Choose backup JSON', { exact: true }).setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{') });
+  await expect(page.getByText('Ready to import: bad.json', { exact: true })).toBeVisible();
   await page.getByLabel('I understand this will replace all current data.', { exact: true }).check();
   await page.getByRole('button', { name: 'Replace with backup', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText('This backup is invalid. Your current data has not changed.');

@@ -1,17 +1,18 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import QRCode from 'qrcode';
 import {
-  balances, createCommandHandler, DomainError, expenseReadback, explain, initialState,
+  action, balances, DomainError, expenseReadback, explain, initialState,
   ledger, parseRupees, parseDecimalHundredths, parseShareWeight, simplifyDebts, upiPayment,
-  type Expense, type Group, type Transfer,
+  type Expense, type Group, type Transfer, type Action, type ExecutionResult,
 } from '@splitvoice/shared';
-import { initializeDevice, readSnapshot, settings, store, type Snapshot } from './data.js';
+import { actions, initializeDevice, readSnapshot, settings, type Snapshot } from './data.js';
+import { CommandPanel } from './CommandPanel.js';
 import { amount, date } from './format.js';
 import { errorText, t, type MessageKey } from './locale.js';
 
 type Screen = 'groups' | 'ledger' | 'addExpense' | 'confirm' | 'debts' | 'settle' | 'personal' | 'explain' | 'backup';
 type FormValues = { title: string; total: string; tax: string; split: 'equal' | 'exact' | 'percent' | 'shares'; payers: Record<string, string>; values: Record<string, string>; excluded: string[] };
-type Pending = { expense: Expense; command: Record<string, unknown>; group: Group; actor: string; version: number; at: string };
+type Pending = { expense: Expense; token: string; group: Group; actor: string; version: number; at: string };
 const blankForm = (): FormValues => ({ title: '', total: '', tax: '0', split: 'equal', payers: {}, values: {}, excluded: [] });
 const emptySnapshot: Snapshot = { state: initialState(), versions: {} };
 class UiError extends Error { constructor(public code: string) { super(code); } }
@@ -82,7 +83,7 @@ export function App() {
   const [screen, setScreen] = useState<Screen>('groups');
   const [groupId, setGroupId] = useState('');
   const [memberId, setMemberId] = useState('');
-  const [persistent, setPersistent] = useState('unavailable');
+  const [persistent, setPersistent] = useState('requesting');
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -111,10 +112,11 @@ export function App() {
   };
   useEffect(() => {
     let mounted = true;
-    Promise.all([readSnapshot(), initializeDevice(), settings.get('selectedGroup'), settings.get('selectedMember')])
-      .then(([next, storage, selectedGroup, selectedMember]) => {
+    void initializeDevice().then(storage => { if (mounted) setPersistent(storage); }).catch(() => { if (mounted) setPersistent('unavailable'); });
+    Promise.all([readSnapshot(), settings.get('selectedGroup'), settings.get('selectedMember')])
+      .then(([next, selectedGroup, selectedMember]) => {
         if (!mounted) return;
-        setSnapshot(next); setPersistent(storage); setGroupId(selectedGroup?.value ?? ''); setMemberId(selectedMember?.value ?? ''); setReady(true);
+        setSnapshot(next); setGroupId(selectedGroup?.value ?? ''); setMemberId(selectedMember?.value ?? ''); setReady(true);
       }).catch(() => { if (mounted) setError(t('error.generic')); });
     return () => { mounted = false; };
   }, []);
@@ -129,46 +131,70 @@ export function App() {
   const openGroup = async (id: string) => {
     setGroupId(id); await settings.put({ key: 'selectedGroup', value: id }); navigate('ledger');
   };
-  const command = (payload: Record<string, unknown>) => ({ source: 'ui', actor, idempotencyKey: crypto.randomUUID(), ...payload });
-  const execute = async (payload: Record<string, unknown>, scoped = true) => {
-    const result = await store.execute(command(scoped ? { groupId, ...payload } : payload), scoped ? { expectedVersion: snapshot.versions[groupId] ?? 0 } : undefined);
-    if (!result.ok) { if (result.code === 'stale-version') await reload(); throw new DomainError(result.code); }
-    await reload(); return result.events;
+  useEffect(() => {
+    actions.setScope({ ...(groupId ? { groupId } : {}), actor, now: new Date().toISOString(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, locale: 'en', currency: 'INR' });
+  }, [groupId, actor]);
+  useEffect(() => {
+    actions.setEffects(async effect => {
+      if (effect.kind === 'switch-group') await openGroup(effect.groupId);
+      if (effect.kind === 'set-user') { setMemberId(effect.memberId); await settings.put({ key: 'selectedMember', value: effect.memberId }); }
+      if (effect.kind === 'navigate') navigate(effect.screen as Screen);
+      if (effect.kind === 'export') downloadBackup(effect.json);
+      if (effect.kind === 'read-aloud') speak(effect.speech);
+    });
+  });
+  const checked = (result: ExecutionResult) => {
+    if (!['completed', 'preview'].includes(result.status)) {
+      if (result.status === 'stale') throw new DomainError('stale-version');
+      throw new UiError(result.issues[0]?.code ?? 'invalid-command');
+    }
+    return result;
   };
-  const review = (value: FormValues) => void act(() => {
+  const execute = async (payload: Record<string, unknown>, _scoped = true) => {
+    const { type, ...params } = payload;
+    const ids: Record<string, Action['action']> = { CreateGroup: 'CREATE_GROUP', AddMember: 'ADD_MEMBER', MarkPaid: 'RECORD_SETTLEMENT', Undo: 'UNDO_LAST_ACTION', LogPersonal: 'ADD_PERSONAL_EXPENSE' };
+    const lastExpense = type === 'Undo' && !state.drafts[groupId] ? [...ledger(state, groupId)].reverse().find(e => e.type === 'expense' && !state.expenses[e.expenseId!]!.reversed) : undefined;
+    if (type === 'Undo' && !state.drafts[groupId] && !lastExpense) throw new DomainError('nothing-to-undo');
+    let result = checked(await actions.prepare(lastExpense ? action('REVERSE_EXPENSE', { expense: lastExpense.expenseId! }) : { action: ids[String(type)], params }));
+    if (result.status === 'preview') {
+      if (!window.confirm(t('commandConfirm', { response: result.response }))) { actions.cancel(); return result; }
+      result = checked(await actions.confirm(result.preview!.token));
+    }
+    await reload(); return result;
+  };
+  const review = (value: FormValues) => void act(async () => {
     if (!group?.members.length) throw new DomainError('unknown-member');
     const payers = group.members.map(m => ({ member: m.id, amount: parseRupees(value.payers[m.id] || '0') })).filter(p => p.amount > 0);
-    const proposed = command({ type: 'CreateExpense', groupId, title: value.title, total: parseRupees(value.total), tax: parseRupees(value.tax),
+    const proposed = { action: 'CREATE_EXPENSE', params: { title: value.title, total: parseRupees(value.total), tax: parseRupees(value.tax),
       payers, sharedBy: [], excluded: value.excluded, split: value.split,
       ...(value.split !== 'equal' ? { values: Object.fromEntries(group.members.filter(m => !value.excluded.includes(m.id)).map(m => [m.id,
         value.split === 'shares' ? parseShareWeight(value.values[m.id] ?? '') : parseDecimalHundredths(value.values[m.id] ?? '')])) } : {}),
-    });
-    const at = new Date().toISOString();
-    const result = createCommandHandler({ now: () => at, id: key => `sv:${key}` })(state, proposed);
-    if (!result.ok) throw new DomainError(result.code);
-    const event = result.events[0]!;
-    if (event.type !== 'ExpenseCommitted') throw new DomainError('invalid-command');
-    setForm(value); setPending({ expense: event.expense, command: proposed, actor, group, version: snapshot.versions[groupId]!, at }); navigate('confirm');
+    } };
+    const result = checked(await actions.prepare(proposed));
+    if (!result.preview?.after) throw new DomainError('invalid-command');
+    setForm(value); setPending({ expense: result.preview.after, token: result.preview.token, actor, group, version: snapshot.versions[groupId]!, at: result.preview.at }); navigate('confirm');
   });
   const save = () => void act(async () => {
     if (!pending) return;
-    const result = await store.execute(pending.command, { expectedVersion: pending.version });
-    if (!result.ok) { await reload(); throw new DomainError(result.code); }
+    checked(await actions.confirm(pending.token));
     await reload(); setPending(undefined); navigate('ledger');
   });
   const readAloud = () => {
     if (!pending) return;
     const readback = expenseReadback(pending.expense, pending.group, pending.actor);
+    speak(readback.speech);
+  };
+  const speak = (speech: string) => {
     const available = 'speechSynthesis' in window ? window.speechSynthesis.getVoices() : [];
     const voice = available.find(v => v.lang.toLowerCase() === 'en-in') ?? available.find(v => /^en(?:-|$)/i.test(v.lang));
     if (!voice) { setNotice(t('noEnglishVoice')); return; }
-    const utterance = new SpeechSynthesisUtterance(readback.speech);
+    const utterance = new SpeechSynthesisUtterance(speech);
     utterance.lang = 'en-IN'; utterance.voice = voice;
     utterance.onerror = () => setNotice(t('speechFailed'));
     window.speechSynthesis.cancel(); window.speechSynthesis.speak(utterance); setNotice(t('speaking'));
   };
-  const exportBackup = async () => {
-    const json = await store.exportJson();
+  const exportBackup = async () => { checked(await actions.prepare(action('EXPORT_BACKUP', {}))); };
+  const downloadBackup = (json: string) => {
     const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
     const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'splitvoice-backup.json'; anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000); setNotice(t('exported'));
@@ -184,21 +210,22 @@ export function App() {
       {notice && <p className="message" role="status">{notice}</p>}
       {!ready ? <><p>{t('loading')}</p>{error && <button onClick={() => location.reload()}>{t('retry')}</button>}</> : <>
         {group && !['groups', 'backup'].includes(screen) && <div className="group-context"><span>{group.name}</span>
-          {screen !== 'confirm' && <Field label={t('selectedMember')}><select value={actor} onChange={e => void act(async () => { setMemberId(e.target.value); await settings.put({ key: 'selectedMember', value: e.target.value }); })}>
+          {screen !== 'confirm' && <Field label={t('selectedMember')}><select value={actor} onChange={e => void act(async () => { checked(await actions.prepare(action('SET_CURRENT_USER', { member: e.target.value }))); })}>
             {group.members.map(m => <option value={m.id} key={m.id}>{m.name}</option>)}
           </select></Field>}
         </div>}
         {group && !['groups', 'ledger', 'backup', 'personal', 'confirm'].includes(screen) && <button className="back" onClick={() => navigate('ledger')}>{t('back')}</button>}
 
+        <CommandPanel {...(group ? { group } : {})} hidden={screen === 'confirm'} refresh={reload} />
         {screen === 'groups' && <>
           <Heading>{t('groups')}</Heading>
           {!Object.keys(state.groups).length && <p className="empty">{t('emptyGroups')}</p>}
-          <div className="group-list">{Object.values(state.groups).map(g => <button className="group-row" key={g.id} aria-label={t('openGroup', { name: g.name })} onClick={() => void act(() => openGroup(g.id))}>
+          <div className="group-list">{Object.values(state.groups).map(g => <button className="group-row" key={g.id} aria-label={t('openGroup', { name: g.name })} onClick={() => void act(async () => { checked(await actions.prepare(action('SWITCH_GROUP', { group: g.id }))); })}>
             <strong>{g.name}</strong><span>{t('groupSummary', { count: g.members.length })}</span>
           </button>)}</div>
           <form onSubmit={e => { e.preventDefault(); void act(async () => {
-            const events = await execute({ type: 'CreateGroup', name: groupName }, false);
-            setGroupName(''); await openGroup(events[0]!.groupId!);
+            const result = await execute({ type: 'CreateGroup', name: groupName }, false);
+            setGroupName(''); await openGroup(result.entities.groupId!);
           }); }}><Field label={t('groupName')}><input required value={groupName} onChange={e => setGroupName(e.target.value)} /></Field><button className="primary" disabled={busy}>{t('createGroup')}</button></form>
         </>}
 
@@ -252,7 +279,7 @@ export function App() {
         {screen === 'backup' && <><Heading>{t('backup')}</Heading><p>{t('importWarning')}</p><button disabled={busy} onClick={() => void act(exportBackup)}>{t('export')}</button>
           <div className="backup-import"><Field label={t('importFile')}><input type="file" accept=".json,application/json" onChange={e => { const file = e.target.files?.[0]; if (file) void act(async () => { setImportData(await file.text()); setImportName(file.name); setConfirmed(false); }); }} /></Field>
             {importData && <><p>{t('fileReady', { name: importName })}</p><button disabled={busy} onClick={() => void act(exportBackup)}>{t('exportOffer')}</button><label className="check"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />{t('confirmReplace')}</label>
-              <button className="primary full" disabled={!confirmed || busy} onClick={() => void act(async () => { const result = await store.importJson(importData, { confirmReplace: confirmed }); if (!result.ok) throw new UiError(result.code); await reload(); setPending(undefined); setConfirmed(false); setImportData(''); setNotice(t('imported')); })}>{t('replace')}</button></>}
+              <button className="primary full" disabled={!confirmed || busy} onClick={() => void act(async () => { const preview = await actions.prepare(action('IMPORT_BACKUP', { json: importData })); if (preview.status !== 'preview') throw new UiError('invalid-import'); const result = await actions.confirm(preview.preview!.token); if (result.status !== 'completed') throw new UiError(result.status === 'stale' ? 'stale-version' : 'invalid-import'); await reload(); setPending(undefined); setConfirmed(false); setImportData(''); setNotice(t('imported')); })}>{t('replace')}</button></>}
           </div>
         </>}
       </>}
