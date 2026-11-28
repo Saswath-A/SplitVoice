@@ -26,7 +26,7 @@ decisions/read-back/utterance fixtures remain unchanged.
    No TTS or audio persistence. Manual operations stay independent of providers.
 7. Add >=200 labelled multilingual benchmark cases, mock harness tests and an
    explicitly gated live benchmark. Do not make paid calls during development.
-8. Run tests, typecheck, semantic lint, build, browser flows/screenshots at both
+8. Run tests, typecheck, syntax/policy lint and semantic type checking, build, browser flows/screenshots at both
    phone widths. Write a phase note, security/setup/provider/action docs and
    logical commits containing no secrets, generated files or unrelated work.
 
