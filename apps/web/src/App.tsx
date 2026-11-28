@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import QRCode from 'qrcode';
 import {
   action, balances, DomainError, expenseReadback, explain, initialState,
@@ -6,11 +6,12 @@ import {
   type Expense, type Group, type Transfer, type Action, type ExecutionResult,
 } from '@splitvoice/shared';
 import { actions, initializeDevice, readSnapshot, settings, type Snapshot } from './data.js';
+import { AiSettings } from './AiSettings.js';
 import { CommandPanel } from './CommandPanel.js';
 import { amount, date } from './format.js';
 import { errorText, t, type MessageKey } from './locale.js';
 
-type Screen = 'groups' | 'ledger' | 'addExpense' | 'confirm' | 'debts' | 'settle' | 'personal' | 'explain' | 'backup';
+type Screen = 'settings' | 'groups' | 'ledger' | 'addExpense' | 'confirm' | 'debts' | 'settle' | 'personal' | 'explain' | 'backup';
 type FormValues = { title: string; total: string; tax: string; split: 'equal' | 'exact' | 'percent' | 'shares'; payers: Record<string, string>; values: Record<string, string>; excluded: string[] };
 type Pending = { expense: Expense; token: string; group: Group; actor: string; version: number; at: string };
 const blankForm = (): FormValues => ({ title: '', total: '', tax: '0', split: 'equal', payers: {}, values: {}, excluded: [] });
@@ -84,7 +85,6 @@ export function App() {
   const [groupId, setGroupId] = useState('');
   const [memberId, setMemberId] = useState('');
   const [persistent, setPersistent] = useState('requesting');
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -120,14 +120,8 @@ export function App() {
       }).catch(() => { if (mounted) setError(t('error.generic')); });
     return () => { mounted = false; };
   }, []);
-  useEffect(() => {
-    if (!('speechSynthesis' in window)) return;
-    const update = () => setVoices(window.speechSynthesis.getVoices());
-    update(); window.speechSynthesis.addEventListener('voiceschanged', update);
-    return () => window.speechSynthesis.removeEventListener('voiceschanged', update);
-  }, []);
-
-  const navigate = (next: Screen) => { setScreen(next); setError(''); setNotice(''); };
+  const screenRef=useRef<Screen>('groups'), backStack=useRef<Screen[]>([]);
+  const navigate = (next: Screen) => { if(next!==screenRef.current)backStack.current.push(screenRef.current);screenRef.current=next;setScreen(next); setError(''); setNotice(''); };
   const openGroup = async (id: string) => {
     setGroupId(id); await settings.put({ key: 'selectedGroup', value: id }); navigate('ledger');
   };
@@ -136,11 +130,11 @@ export function App() {
   }, [groupId, actor]);
   useEffect(() => {
     actions.setEffects(async effect => {
-      if (effect.kind === 'switch-group') await openGroup(effect.groupId);
+      if (effect.kind === 'switch-group') {await reload();await openGroup(effect.groupId);}
+      if (effect.kind === 'activate-group') {await reload();setGroupId(effect.groupId);setMemberId(effect.memberId);await settings.bulkPut([{key:'selectedGroup',value:effect.groupId},{key:'selectedMember',value:effect.memberId}]);navigate('ledger');}
       if (effect.kind === 'set-user') { setMemberId(effect.memberId); await settings.put({ key: 'selectedMember', value: effect.memberId }); }
-      if (effect.kind === 'navigate') navigate(effect.screen as Screen);
+      if (effect.kind === 'navigate') {if(effect.screen==='back'){const prior=backStack.current.pop()??'groups';screenRef.current=prior;setScreen(prior);}else navigate(effect.screen as Screen);}
       if (effect.kind === 'export') downloadBackup(effect.json);
-      if (effect.kind === 'read-aloud') speak(effect.speech);
     });
   });
   const checked = (result: ExecutionResult) => {
@@ -179,20 +173,6 @@ export function App() {
     checked(await actions.confirm(pending.token));
     await reload(); setPending(undefined); navigate('ledger');
   });
-  const readAloud = () => {
-    if (!pending) return;
-    const readback = expenseReadback(pending.expense, pending.group, pending.actor);
-    speak(readback.speech);
-  };
-  const speak = (speech: string) => {
-    const available = 'speechSynthesis' in window ? window.speechSynthesis.getVoices() : [];
-    const voice = available.find(v => v.lang.toLowerCase() === 'en-in') ?? available.find(v => /^en(?:-|$)/i.test(v.lang));
-    if (!voice) { setNotice(t('noEnglishVoice')); return; }
-    const utterance = new SpeechSynthesisUtterance(speech);
-    utterance.lang = 'en-IN'; utterance.voice = voice;
-    utterance.onerror = () => setNotice(t('speechFailed'));
-    window.speechSynthesis.cancel(); window.speechSynthesis.speak(utterance); setNotice(t('speaking'));
-  };
   const exportBackup = async () => { checked(await actions.prepare(action('EXPORT_BACKUP', {}))); };
   const downloadBackup = (json: string) => {
     const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
@@ -204,7 +184,7 @@ export function App() {
 
   return <div className="app">
     <header className="masthead"><a href="#" onClick={e => { e.preventDefault(); navigate('groups'); }}>{t('app')}</a><span>{t('tagline')}</span></header>
-    <nav className="global-nav" aria-label={t('app')}>{(['groups', 'personal', 'backup'] as const).map(next => <button key={next} aria-current={screen === next ? 'page' : undefined} onClick={() => navigate(next)}>{t(next)}</button>)}</nav>
+    <nav className="global-nav" aria-label={t('app')}>{(['groups', 'personal', 'backup', 'settings'] as const).map(next => <button key={next} aria-current={screen === next ? 'page' : undefined} onClick={() => navigate(next)}>{t(next)}</button>)}</nav>
     <main aria-busy={busy}>
       {error && <p className="message" role="alert">{error}</p>}
       {notice && <p className="message" role="status">{notice}</p>}
@@ -216,7 +196,8 @@ export function App() {
         </div>}
         {group && !['groups', 'ledger', 'backup', 'personal', 'confirm'].includes(screen) && <button className="back" onClick={() => navigate('ledger')}>{t('back')}</button>}
 
-        <CommandPanel {...(group ? { group } : {})} hidden={screen === 'confirm'} refresh={reload} />
+        <CommandPanel identity={actor} {...(group ? { group } : {})} hidden={screen === 'confirm'} refresh={reload} />
+        {screen === 'settings' && <AiSettings />}
         {screen === 'groups' && <>
           <Heading>{t('groups')}</Heading>
           {!Object.keys(state.groups).length && <p className="empty">{t('emptyGroups')}</p>}
@@ -236,7 +217,7 @@ export function App() {
           <nav className="group-nav">{(['debts', 'explain'] as const).map(next => <button key={next} disabled={next === 'explain' && !group.members.length} onClick={() => navigate(next)}>{t(next)}</button>)}<button onClick={() => void act(async () => { await reload(); })}>{t('refresh')}</button></nav>
           <ol className="ledger-tape">{ledger(state, groupId).map(entry => {
             const expense = entry.expenseId ? state.expenses[entry.expenseId]!.expense : undefined;
-            return <li key={entry.eventId} className="ledger-entry"><div><span className="muted">{date(entry.at)}</span><strong>{expense?.title ?? t('payment')}</strong><span>{t(entry.type)}</span></div><Money value={expense?.total ?? entry.deltas[actor] ?? 0} /></li>;
+            return <li key={entry.eventId} className="ledger-entry"><div><span className="muted">{date(expense?.date??entry.at)}</span><strong>{expense?.title ?? t('payment')}</strong><span>{t(entry.type)}</span></div><Money value={expense?.total ?? entry.deltas[actor] ?? 0} /></li>;
           })}</ol>
           {!ledger(state, groupId).length && <p className="empty">{t('emptyLedger')}</p>}
           <section className="members"><h2>{t('members')}</h2>{!group.members.length && <p>{t('addMemberFirst')}</p>}<ul>{group.members.map(m => <li key={m.id}>{m.name}</li>)}</ul>
@@ -256,7 +237,7 @@ export function App() {
               <dt>{t('splitLabel')}</dt><dd>{t('splitCount', { type: t(pending.expense.split), count: pending.group.members.filter(m => !pending.expense.excluded.includes(m.id)).length })}</dd></dl>
             <div className="slip-balances">{pending.group.members.filter(m => !pending.expense.excluded.includes(m.id) || pending.expense.deltas[m.id] !== 0).map(m => <div className="balance-row" key={m.id}><span>{m.name}</span><Money value={pending.expense.deltas[m.id]!} signed /></div>)}</div>
             <p className="readback" data-testid="readback">{readback?.text}</p>
-            <div className="slip-actions"><button onClick={() => navigate('addExpense')}>{t('edit')}</button><button onClick={readAloud}>{t('readAloud')}</button><button className="primary" disabled={busy} onClick={save}>{t('save')}</button></div>
+            <div className="slip-actions"><button onClick={() => navigate('addExpense')}>{t('edit')}</button><button className="primary" disabled={busy} onClick={save}>{t('save')}</button></div>
           </section>
         </>}
 
@@ -284,6 +265,6 @@ export function App() {
         </>}
       </>}
     </main>
-    <footer><p>{t('storageTitle')}<br />{t(`storage.${persistent}` as MessageKey)}</p><p className="voice-check">{t('voices', { voices: voices.length ? voices.map(v => t('voice', { name: v.name, lang: v.lang })).join('; ') : t('noVoices') })}</p><span>{t('currency')}</span></footer>
+    <footer><p>{t('storageTitle')}<br />{t(`storage.${persistent}` as MessageKey)}</p><span>{t('currency')}</span></footer>
   </div>;
 }

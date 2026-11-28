@@ -39,7 +39,6 @@ test.beforeEach(async ({ page }) => {
   page.on('dialog', dialog => void dialog.accept());
   await page.addInitScript(() => {
     Object.defineProperty(navigator.storage, 'persist', { value: async () => true, configurable: true });
-    Object.defineProperty(window.speechSynthesis, 'getVoices', { value: () => [], configurable: true });
   });
 });
 
@@ -96,10 +95,9 @@ test('golden form, undo, exact UPI settlement, and backup round trip', async ({ 
   expect(pageErrors).toEqual([]);
 });
 
-test('invalid backup changes no data and missing English voice shows text', async ({ page }) => {
+test('invalid backup changes no data and confirmations remain visual', async ({ page }) => {
   await createGroup(page); await reviewDinner(page);
-  await page.getByRole('button', { name: 'Read aloud', exact: true }).click();
-  await expect(page.getByRole('status')).toHaveText('No English voice is installed. The read-back text is shown below.');
+  await expect(page.getByRole('button', { name: 'Read aloud', exact: true })).toHaveCount(0);
   await expect(page.getByTestId('readback')).toBeVisible();
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(page.getByLabel('Total (₹)', { exact: true })).toHaveValue('2400');

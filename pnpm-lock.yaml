@@ -8,6 +8,8 @@ importers:
 
   .: {}
 
+  apps/proxy: {}
+
   apps/web:
     dependencies:
       '@splitvoice/shared':

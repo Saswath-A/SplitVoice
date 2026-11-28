@@ -4,8 +4,21 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "jsx": "react-jsx",
-    "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "types": ["vite/client", "node"]
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "types": [
+      "vite/client",
+      "node"
+    ],
+    "allowImportingTsExtensions": true
   },
-  "include": ["src", "tests", "*.ts", "../../tests/e2e/**/*.ts"]
+  "include": [
+    "src",
+    "tests",
+    "*.ts",
+    "../../tests/e2e/**/*.ts"
+  ]
 }

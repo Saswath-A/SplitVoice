@@ -3,13 +3,13 @@
 Run all commands from the workspace root. Node 26 and pnpm 11.28.4 are expected.
 
 ```sh
-pnpm --filter @splitvoice/web... install
+pnpm install
 pnpm dev
 ```
 
 The development app is at `http://127.0.0.1:5173`. The app runs command handlers
 from `@splitvoice/shared` in the browser and saves its event log in IndexedDB.
-There is no API server. Device settings (English locale, selected group/member,
+An optional loopback-only Node API companion proxies voice and intent requests; manual data operations stay local. Device settings (English locale, selected group/member,
 and the persistent-storage request result) use an IndexedDB settings table
 added in schema version 2. Existing Phase B tables are retained.
 
@@ -35,10 +35,7 @@ Backup exports the event log. Import explicitly offers an export first and
 requires confirmation before calling the shared replace-only import. A valid
 import replaces events and metadata; device preferences remain on this device.
 
-Read aloud uses the shared template's speech string with `lang=en-IN`. The
-first available English voice is used, preferring en-IN. With no English voice,
-the app keeps the text visible and explains the missing voice. The Voice check
-line lists installed voices and updates on `voiceschanged`.
+All results and read-back text are visual. Speech synthesis and voice playback controls have been removed. AI and Voice settings configure real STT/intent proxy adapters; see ../../docs/VOICE.md.
 
 ## Checks and e2e commands
 
@@ -96,7 +93,7 @@ The service worker is enabled in production/preview, not in Vite development.
 
 UPI IDs are entered at settlement time because the command
 schemas do not define member payment addresses. UI form previews are temporary;
-only pressing Save appends the expense. The typed action interface is now available. Cloud parsing and microphone input remain deferred.
+only pressing Save appends the expense. The typed action interface is now available. Cloud intent adapters and Sarvam microphone input are optional; manual operations remain independent.
 
 
 ## Web action foundation
@@ -111,8 +108,7 @@ structured results; JSON diagnostics are opt-in with ?dev=1.
 
 Command history and conversational references are held in memory and cleared
 when group or identity changes. The event log and selected identity persist.
-Dates in search refer to recording dates in the local timezone, because the
-current model has no editable occurrence-date field. See ../../docs/ACTIONS.md.
+Dates in search use optional occurrence dates, falling back to recording dates in the local timezone. See ../../docs/ACTIONS.md.
 
 Use PW_PORT=5183 for isolated browser verification if 5173 already has a dev
 server. Reusing a development server cannot verify PWA offline behavior.

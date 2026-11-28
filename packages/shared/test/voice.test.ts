@@ -90,3 +90,10 @@ it('settlement correction, undo, read-only queries and reload preserve the accep
  await run('UNDO_LAST_ACTION',{},'Undo that');expect(await t.net()).toEqual([100000,-50000,-50000]);
  const persisted=replay(await t.store.read()),name=(t.store as DexieEventStore).db.name;(t.store as DexieEventStore).close();const reopened=new DexieEventStore(name,createCommandHandler(rt()));stores.push(reopened);expect(replay(await reopened.read())).toEqual(persisted);
 });
+it('previews only affected groups and clears pending references when the selected identity changes',async()=>{
+ const t=await setup();await t.store.execute({type:'CreateGroup',source:'ui',actor:t.actor,idempotencyKey:'other-group',name:'Other'});
+ const other=Object.values(replay(await t.store.read()).groups).find(g=>g.name==='Other')!;
+ await t.store.execute({type:'AddMember',source:'ui',actor:t.actor,idempotencyKey:'other-member',groupId:other.id,name:'Unrelated'},{expectedVersion:await t.store.version(other.id)});
+ const p=await t.engine.preview(wrap([step('CREATE_EXPENSE',{title:'Dinner',payers:[{member:'SELF',amount:'900'}],split:'equal'})]),'I paid 900 for Dinner');expect(Object.keys(p.balanceChanges)).toHaveLength(3);
+ const before=await t.store.read();t.engine.conversation.members=['old-reference'];t.engine.sync(t.groupId,'different-selected-actor');expect(t.engine.conversation.members).toEqual([]);expect((await t.engine.confirm(p.preview!.token)).status).toBe('cancelled');expect(await t.store.read()).toEqual(before);
+});

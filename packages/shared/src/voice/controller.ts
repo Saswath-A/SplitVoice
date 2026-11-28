@@ -18,13 +18,14 @@ type Pending = { scopeGroup:string|undefined; scopeActor:string; token:string; e
 export class VoiceActionEngine {
   pending: Pending | undefined;
   private generation=0;
+  private scopeActor:string|undefined;
   invalidatePreview(){this.generation++;this.pending=undefined;}
   readonly completed = new Map<string,VoiceResult>();
   private proposal: { raw:IntentPlan; transcript:string; choices:Record<string,string> } | undefined;
   private inFlight = new Map<string,Promise<VoiceResult>>();
   conversation: { groupId?:string; expenseId?:string; members:string[]; previous?:string; missing:string[]; clarification?:string } = { members:[], missing:[] };
   constructor(readonly store:EventStore, readonly runtime:Runtime & { key:()=>string }, readonly context:()=>Promise<Context>, readonly effect:(e:Effect)=>Promise<void>, readonly preferences:()=>VoicePreferences) {}
-  sync(groupId?:string) { if(this.conversation.groupId!==groupId) { this.cancel(); this.conversation={ ...(groupId?{groupId}:{}), members:[],missing:[] }; } }
+  sync(groupId?:string,actor?:string) { if(this.conversation.groupId!==groupId||(actor!==undefined&&this.scopeActor!==actor)) { this.cancel();this.scopeActor=actor; this.conversation={ ...(groupId?{groupId}:{}), members:[],missing:[] }; } }
   minimalContext(ctx:Context):Record<string,unknown> {
     const group=ctx.state.groups[ctx.groupId??''];
     return { activeGroup:group?.name??null, currentUser:group?.members.find(m=>m.id===ctx.actor)?.name??this.preferences().selfName,
@@ -182,7 +183,7 @@ export class VoiceActionEngine {
       result.actionId=parsed.actions[0]!.action.action as ActionId;
       result.data={kind:'plan',steps};
       const diffs:Record<string,number>={};
-      for(const g of Object.values(state.groups)) { const before=ctx.state.groups[g.id]?balances(ctx.state,g.id):{}, after=balances(state,g.id); for(const [id,n] of Object.entries(after)) diffs[id]=safe(BigInt(n)-BigInt(before[id]??0)); }
+      for(const g of Object.values(state.groups)) { if(!groupIds.includes(g.id))continue;const before=ctx.state.groups[g.id]?balances(ctx.state,g.id):{}, after=balances(state,g.id); for(const [id,n] of Object.entries(after)) diffs[id]=safe(BigInt(n)-BigInt(before[id]??0)); }
       result.balanceChanges=diffs;
       result.preview={token,action:action('HELP',{}),at:ctx.now};
       if(!commands.length) { for(const effect of effects) await this.effect(effect); result.status='completed';delete result.preview;return result; }

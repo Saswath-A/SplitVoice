@@ -13,5 +13,6 @@ export default defineConfig({
     },
     workbox: { globPatterns: ['**/*.{js,css,html,ttf,svg}'], maximumFileSizeToCacheInBytes: 5000000 },
   })],
-  server: { port: 5173, strictPort: true },
+  server: { port: 5173, strictPort: true, proxy: { '/api': { target: 'http://127.0.0.1:8787', changeOrigin: true } }, headers: { 'Referrer-Policy':'no-referrer', 'X-Content-Type-Options':'nosniff', 'Permissions-Policy':'microphone=(self)' } },
+  preview: { proxy: { '/api': { target: 'http://127.0.0.1:8787', changeOrigin: true } } },
 });

@@ -3,7 +3,6 @@ import { readFile } from 'node:fs/promises';
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator.storage, 'persist', { value: async () => true, configurable: true });
-    Object.defineProperty(window.speechSynthesis, 'getVoices', { value: () => [], configurable: true });
   });
 });
 test('missing active group asks for context without creating records', async ({ page }) => {
@@ -37,8 +36,7 @@ test('command acceptance, cancellation, ambiguity, reload and backup', async ({ 
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   await command(page, 'I paid 1200 for dinner, split equally among everyone.');
   await expect(page.getByTestId('command-result')).toContainText('400');
-  await page.getByRole('button', { name:'Read aloud', exact:true }).click();
-  await expect(page.getByRole('status')).toContainText('No English voice');
+  await expect(page.getByRole('button', { name:'Read aloud', exact:true })).toHaveCount(0);
   await expect(page.getByTestId('command-result')).toContainText('₹400 each. Save?');
   await net(page, ['0.00','0.00','0.00']);
   await page.getByRole('button', { name:'Confirm action', exact:true }).click();

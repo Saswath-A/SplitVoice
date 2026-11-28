@@ -9,7 +9,7 @@
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run src",
     "typecheck": "tsc --noEmit",
-    "test:e2e": "playwright test"
+    "test:e2e": "pnpm --filter @splitvoice/proxy build && playwright test"
   },
   "dependencies": {
     "@splitvoice/shared": "workspace:*",
