@@ -1,3 +1,4 @@
+import { upstreamFailure } from './diagnostics.ts';
 import { endpoint } from './config.ts';
 import { ProviderError,type ProviderConfig,type IntentRequest,type IntentResult,type IntentProvider,type Fetch } from './types.ts';
 export const interpreterInstructions = `You interpret expense commands, never execute them. Return only the supplied JSON action-plan schema.
@@ -74,11 +75,10 @@ export async function providerFetch(url:string,init:RequestInit,timeoutMs:number
   try {
    const r=await fetcher(url,{...init,redirect:'error',signal:combined});
    if(r.ok)return r;
-   const code=r.status===401||r.status===403?'invalid-credentials':r.status===429?'rate-limited':r.status>=500?'provider-unavailable':'provider-rejected';
-   const retry=r.status===429||[500,502,503,504].includes(r.status);
-   if(!retry||attempt===1)throw new ProviderError(code,r.status,retry);
+   const {code,retryable:retry}=await upstreamFailure(r);
+   if(!retry||attempt===1)throw new ProviderError(code,r.status,retry,r.status);
    const delay=Math.min(2000,Math.max(0,Number(r.headers.get('retry-after')??'0')*1000));
-   await r.body?.cancel();if(delay)await new Promise<void>((resolve,reject)=>{const timer=setTimeout(resolve,delay);combined.addEventListener('abort',()=>{clearTimeout(timer);reject(new ProviderError(signal?.aborted?'cancelled':'timeout',408,!signal?.aborted));},{once:true});});
+   if(delay)await new Promise<void>((resolve,reject)=>{const timer=setTimeout(resolve,delay);combined.addEventListener('abort',()=>{clearTimeout(timer);reject(new ProviderError(signal?.aborted?'cancelled':'timeout',408,!signal?.aborted));},{once:true});});
   }catch(e){
    if(combined.aborted)throw new ProviderError(signal?.aborted?'cancelled':'timeout',408,!signal?.aborted);
    if(e instanceof ProviderError)throw e;

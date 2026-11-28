@@ -7,6 +7,6 @@ export type IntentResult={raw:unknown;provider:string;model:string;latencyMs:num
 export interface IntentProvider {id:ProviderId;name:string;classify(request:IntentRequest,signal?:AbortSignal):Promise<IntentResult>;testConnection(signal?:AbortSignal):Promise<{ok:boolean;latencyMs:number}>}
 export type Fetch=typeof globalThis.fetch;
 export class ProviderError extends Error {
-  code:string; status:number; retryable:boolean;
-  constructor(code:string,status=502,retryable=false){super(code);this.code=code;this.status=status;this.retryable=retryable;}
+  code:string; status:number; retryable:boolean; upstreamStatus:number|undefined;
+  constructor(code:string,status=502,retryable=false,upstreamStatus?:number){super(code);this.code=code;this.status=status;this.retryable=retryable;this.upstreamStatus=upstreamStatus;}
 }

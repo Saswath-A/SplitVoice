@@ -18,7 +18,7 @@ function keys(o:Record<string,unknown>,allowed:string[]){if(Object.keys(o).some(
 export function validateProvider(value:unknown):ProviderConfig {
  const v=object(value);keys(v,['provider','model','baseUrl','format','timeoutMs']);
  if(!providerIds.includes(v.provider as ProviderId)||typeof v.model!=='string'||v.model.length>200||/[\r\n]/.test(v.model)||!['json','schema','tool'].includes(String(v.format))||!Number.isInteger(v.timeoutMs)||Number(v.timeoutMs)<1000||Number(v.timeoutMs)>120000||v.baseUrl!==undefined&&typeof v.baseUrl!=='string')throw new ProviderError('invalid-config',400);
- const c=v as unknown as ProviderConfig;if(c.provider==='ollama'&&c.format==='tool')throw new ProviderError('unsupported-format',400);if(c.baseUrl&&c.provider!=='custom'&&c.provider!=='ollama')throw new ProviderError('untrusted-endpoint',400);endpoint(c);return c;
+ const c={...v,model:(v.model as string).trim(),...(typeof v.baseUrl==='string'?{baseUrl:v.baseUrl.trim()}:{} )} as unknown as ProviderConfig;if(c.provider==='ollama'&&c.format==='tool')throw new ProviderError('unsupported-format',400);if(c.baseUrl&&c.provider!=='custom'&&c.provider!=='ollama')throw new ProviderError('untrusted-endpoint',400);endpoint(c);return c;
 }
 export function validateConfig(value:unknown):AiConfig {
  const v=object(value);keys(v,['intent','fallback','stt','previewFirst','instantLimit','selfName','groupAliases']);

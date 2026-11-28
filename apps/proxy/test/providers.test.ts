@@ -64,3 +64,18 @@ test('timeout, exhausted rate limit and network errors have bounded retries and 
  calls=0;await assert.rejects(providerFetch('https://example.test',{},1000,undefined,async()=>{calls++;throw Error('PRIVATE');}),e=>e instanceof ProviderError&&e.code==='network-error'&&!e.message.includes('PRIVATE'));assert.equal(calls,2);
  assert.throws(()=>validateConfig({...defaultConfig(),intent:{...defaultConfig().intent,provider:'ollama',format:'tool'}}));
 });
+
+test('distinguishes credentials, permission, quota, model and format failures without returning provider text',async()=>{
+ const cases:[number,string,string][]=[
+  [401,'fake-private-key unauthorized','invalid-credentials'],[403,'Project access denied fake-private-key','permission-denied'],
+  [429,'insufficient_quota fake-private-key','quota-exhausted'],[400,'model_not_found fake-private-key','model-unavailable'],
+  [400,'response_format unsupported fake-private-key','unsupported-format'],[402,'payment required fake-private-key','quota-exhausted'],
+ ];
+ for(const [status,message,code] of cases){let calls=0;const p=new HttpIntentProvider({provider:'groq',model:'test-model',format:'json',timeoutMs:1000},'fake-private-key',async()=>{calls++;return Response.json({error:{message}},{status});});await assert.rejects(p.classify(request),e=>e instanceof ProviderError&&e.code===code&&e.upstreamStatus===status&&!JSON.stringify(e).includes('fake-private-key'));assert.equal(calls,1);}
+});
+test('uploaded MP3 and FLAC keep a supported filename when forwarded to Sarvam',async()=>{
+ for(const [type,extension] of [['audio/mpeg','mp3'],['audio/flac','flac'],['audio/opus','opus']] as const){
+  const provider=new SarvamStt('fake-key',async(_url,init)=>{const file=(init!.body as FormData).get('file') as File;assert.equal(file.name,`utterance.${extension}`);assert.equal(file.type,type);return Response.json({transcript:'I paid 1200',language_code:'en-IN'});});
+  await provider.transcribe(new Blob(['fixture'],{type}),defaultConfig().stt);
+ }
+});
