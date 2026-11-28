@@ -11,6 +11,7 @@ import { CommandPanel } from './CommandPanel.js';
 import { amount, date } from './format.js';
 import { errorText, t, type MessageKey } from './locale.js';
 
+import type {DiagnosticReview} from './VoiceStudio.js';
 type Screen = 'settings' | 'groups' | 'ledger' | 'addExpense' | 'confirm' | 'debts' | 'settle' | 'personal' | 'explain' | 'backup';
 type FormValues = { title: string; total: string; tax: string; split: 'equal' | 'exact' | 'percent' | 'shares'; payers: Record<string, string>; values: Record<string, string>; excluded: string[] };
 type Pending = { expense: Expense; token: string; group: Group; actor: string; version: number; at: string };
@@ -92,6 +93,7 @@ export function App() {
   const [memberName, setMemberName] = useState('');
   const [form, setForm] = useState(blankForm);
   const [pending, setPending] = useState<Pending>();
+  const [diagnosticReview,setDiagnosticReview]=useState<DiagnosticReview>();
   const [transfer, setTransfer] = useState<Transfer>();
   const [personalTitle, setPersonalTitle] = useState('');
   const [personalAmount, setPersonalAmount] = useState('');
@@ -182,7 +184,7 @@ export function App() {
   const currentBalances = group ? balances(state, groupId) : {};
   const readback = pending ? expenseReadback(pending.expense, pending.group, pending.actor) : undefined;
 
-  return <div className="app">
+  return <div className={screen==='settings'?'app app-studio':'app'}>
     <header className="masthead"><a href="#" onClick={e => { e.preventDefault(); navigate('groups'); }}>{t('app')}</a><span>{t('tagline')}</span></header>
     <nav className="global-nav" aria-label={t('app')}>{(['groups', 'personal', 'backup', 'settings'] as const).map(next => <button key={next} aria-current={screen === next ? 'page' : undefined} onClick={() => navigate(next)}>{t(next)}</button>)}</nav>
     <main aria-busy={busy}>
@@ -196,8 +198,8 @@ export function App() {
         </div>}
         {group && !['groups', 'ledger', 'backup', 'personal', 'confirm'].includes(screen) && <button className="back" onClick={() => navigate('ledger')}>{t('back')}</button>}
 
-        <CommandPanel identity={actor} {...(group ? { group } : {})} hidden={screen === 'confirm'} refresh={reload} />
-        {screen === 'settings' && <AiSettings />}
+        <CommandPanel identity={actor} {...(group ? { group } : {})} hidden={screen === 'confirm'||screen==='settings'} refresh={reload} {...(diagnosticReview?{review:diagnosticReview}:{})} />
+        {screen === 'settings' && <AiSettings {...(group?{group}:{})} identity={actor} onReview={review=>{setDiagnosticReview(review);navigate(group?'ledger':'groups');}} />}
         {screen === 'groups' && <>
           <Heading>{t('groups')}</Heading>
           {!Object.keys(state.groups).length && <p className="empty">{t('emptyGroups')}</p>}

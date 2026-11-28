@@ -22,7 +22,7 @@ export default defineConfig({
   webServer: {
     command: process.env.PW_SKIP_BUILD === '1' ? `pnpm preview --port ${port}` : `pnpm build && pnpm preview --port ${port}`,
     url: `http://127.0.0.1:${port}`,
-    reuseExistingServer: process.env.PW_SKIP_BUILD === '1',
+    reuseExistingServer: process.env.PW_SKIP_BUILD === '1' && process.env.PW_REUSE_SERVER !== '0',
     timeout: 120000,
   },
 });

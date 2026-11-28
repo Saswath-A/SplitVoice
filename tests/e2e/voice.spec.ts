@@ -7,6 +7,7 @@ async function mockProxy(page:Page){
  let config=structuredClone(initial),keys:Record<string,boolean>={};let calls=0,sttCalls=0;
  await page.route('**/api/**',async route=>{
   const path=new URL(route.request().url()).pathname,body=route.request().postDataJSON?.bind(route.request());
+  if(path==='/api/health')return route.fulfill({json:{ok:true,service:'splitvoice-local-proxy',protocolVersion:1}});
   if(path==='/api/session')return route.fulfill({json:{csrf:'test-csrf',config,credentials:keys}});
   if(path==='/api/config'){const input=body!() as {config:typeof config;keys:Record<string,string>};config=input.config;keys=Object.fromEntries(Object.keys(input.keys??{}).map(k=>[k,true]));return route.fulfill({json:{credentials:keys}});}
   if(path==='/api/stt'){sttCalls++;return route.fulfill({json:{transcript:'நான் dinner க்கு 1200 paid',language:'ta-IN',latencyMs:22}});}
@@ -35,7 +36,7 @@ async function configure(page:Page){
  await expect(page.getByRole('status').filter({hasText:'Settings saved.'})).toBeVisible();
  await expect(page.getByLabel('groq API key (session only)',{exact:true})).toHaveValue('');
 }
-async function command(page:Page,text:string){await page.getByTestId('command-input').fill(text);await page.getByRole('button',{name:'Review command',exact:true}).click();}
+async function command(page:Page,text:string){if(!await page.getByTestId('command-input').isVisible())await page.getByRole('button',{name:'Groups',exact:true}).click();await page.getByTestId('command-input').fill(text);await page.getByRole('button',{name:'Review command',exact:true}).click();}
 async function createFriends(page:Page){
  await page.getByRole('button',{name:'Groups',exact:true}).click();await page.getByLabel('Group name',{exact:true}).fill('Voice friends');await page.getByRole('button',{name:'Create group',exact:true}).click();
  for(const name of ['You','Arun','Ravi']){await page.getByLabel('Member name',{exact:true}).fill(name);await page.getByRole('button',{name:'Add member',exact:true}).click();await expect(page.locator('.members li').filter({hasText:name})).toBeVisible();}
@@ -65,7 +66,7 @@ test('ambiguous AI entities, malformed output, and cancelled previews never chan
  await command(page,'Arun paid 900 for taxi');await expect(page.getByTestId('command-result')).toContainText('Choose the exact existing entity');await expect(page.getByTestId('command-result').getByRole('button',{name:/Arun/})).toHaveCount(2);
  await page.screenshot({path:info.outputPath('voice-ambiguity.png'),fullPage:true});
  await page.getByTestId('command-result').getByRole('button',{name:/Arun/}).first().click();await expect(page.getByRole('button',{name:'Confirm action',exact:true})).toBeVisible();await page.getByRole('button',{name:'Cancel action',exact:true}).click();
- await command(page,'broken response');await expect(page.getByTestId('command-result')).toContainText('The action could not finish');
+ await command(page,'broken response');await expect(page.getByTestId('command-result')).toContainText('The provider did not return a valid action plan.');
  for(const row of await page.getByTestId('balance-row').all())await expect(row.locator('.money')).toHaveText('0.00');
 });
 test('microphone lifecycle displays an editable transcript, stops tracks, and requires review',async({page},info)=>{

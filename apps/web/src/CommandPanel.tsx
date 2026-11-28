@@ -5,7 +5,9 @@ import { actions, actionRuntime, store } from './data.js';
 import { amount,date } from './format.js';
 import { VoiceControls } from './VoiceControls.js';
 import { submitVoice,voice,localControl } from './voice-actions.js';
-import { loadAiSettings } from './AiSettings.js';
+import { loadAiSettings } from './ai-settings.js';
+import {diagnose} from './ai-errors.js';
+import type {DiagnosticReview} from './VoiceStudio.js';
 import { ApiError,proxy } from './ai-client.js';
 import { t } from './locale.js';
 
@@ -39,10 +41,11 @@ export function ResultData({ data, group }: { data: Data; group?: Group }): Reac
   }
 }
 const devEnabled = () => new URLSearchParams(location.search).get('dev') === '1';
-export function CommandPanel({ group, identity, hidden = false, refresh }: { group?: Group; identity:string; hidden?: boolean; refresh: () => Promise<unknown> }) {
+export function CommandPanel({ group, identity, review, hidden = false, refresh }: { group?: Group; identity:string; review?:DiagnosticReview; hidden?: boolean; refresh: () => Promise<unknown> }) {
   const [, render] = useState(0), [input, setInput] = useState(''), [busy, setBusy] = useState(false);
   const [override,setOverride]=useState<ExecutionResult|import('@splitvoice/shared').VoiceResult>();
   const generation=useRef(0);const [processingAi,setProcessingAi]=useState(false);
+  const lastReview=useRef<string|undefined>(undefined);
   const abort=useRef<AbortController|undefined>(undefined);
   const [voiceHistory,setVoiceHistory]=useState<{input:string;result:ExecutionResult}[]>([]);
   useEffect(()=>{void loadAiSettings();return()=>abort.current?.abort();},[]);
@@ -55,9 +58,10 @@ export function CommandPanel({ group, identity, hidden = false, refresh }: { gro
   async function run(work: () => Promise<ExecutionResult> | ExecutionResult) {
     const current=++generation.current;setBusy(true);
     try { const result=await work();if(current!==generation.current)return;setOverride(result);setVoiceHistory(h=>[...h,{input,result}].slice(-30));await refresh(); }
-    catch(error) { if(current!==generation.current)return;if(error instanceof ApiError&&error.code==='cancelled'||error instanceof DOMException&&error.name==='AbortError')return;setOverride(actions.report({ code:'execution-failed',message:error instanceof ApiError?t('aiError',{code:error.code}):t('error.generic') })); }
+    catch(error) { if(current!==generation.current)return;if(error instanceof ApiError&&error.code==='cancelled'||error instanceof DOMException&&error.name==='AbortError')return;setOverride(actions.report({ code:'execution-failed',message:error instanceof ApiError?t('diagInlineError',{title:diagnose(error).title,fix:diagnose(error).fix}):t('error.generic') })); }
     finally { if(current===generation.current){setBusy(false);setProcessingAi(false);} }
   }
+  useEffect(()=>{if(review&&lastReview.current!==review.id){lastReview.current=review.id;setInput(review.input);actions.cancel();void run(()=>voice.preview(review.raw,review.input,review.selections));}},[review]);
   if (hidden) return null;
   return <section className="command-panel" aria-label={t('commandTitle')}>
     <h2>{t('commandTitle')}</h2>{group&&<p>{t('commandGroupContext',{group:group.name})}</p>}<p className="muted">{t('commandHint')}</p>

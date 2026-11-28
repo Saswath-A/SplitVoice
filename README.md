@@ -45,6 +45,14 @@ Preview normally uses http://127.0.0.1:4173 and proxies `/api` to the companion.
 The PWA continues to expose saved financial data offline; cloud voice/intent
 requests need connectivity. `pnpm dev:web` runs the web app alone.
 
+## Voice diagnostics
+
+Open **AI and Voice settings** for the guided Connect → Transcribe → Classify →
+Review workspace. Check the local connection first; save speech and intent keys
+separately. Transcription never triggers classification automatically. The page
+shows specific failure remedies and exports a secret-free diagnostic report.
+Restart an older proxy after updating. See [step-by-step diagnostics](docs/DIAGNOSTICS.md).
+
 ## Use it
 
 Create a group, add You, Rahul and Arun, and select your identity using **Me**.
