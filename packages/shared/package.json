@@ -8,7 +8,8 @@
     "test": "vitest run --testTimeout=20000",
     "typecheck": "tsc --noEmit",
     "check": "pnpm typecheck && pnpm test",
-    "eval": "vitest run test/evaluation.test.ts"
+    "eval": "vitest run test/evaluation.test.ts",
+    "benchmark": "SPLITVOICE_BENCHMARK=1 vitest run test/benchmark.test.ts"
   },
   "dependencies": {
     "dexie": "^4.0.0",
