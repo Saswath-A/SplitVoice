@@ -8,6 +8,7 @@ export type Context = Scope & { state: State; events: readonly Event[]; versions
 export type ExpenseView = { expense: Expense; at: string; reversed: boolean };
 export type Data =
   | { kind: 'message' }
+  | { kind: 'plan'; steps: { id:string; title:string; data:Data; group?:Group; before?:Expense; after?:Expense }[] }
   | { kind: 'personal'; title: string; amount: number }
   | { kind: 'groups'; groups: Group[] }
   | { kind: 'members'; members: Group['members'] }
@@ -19,7 +20,7 @@ export type Data =
   | { kind: 'spending'; groupTotal: number; myShare: number; personal: number }
   | { kind: 'backup'; json: string }
   | { kind: 'help'; actions: ActionId[] };
-export type Effect = { kind: 'switch-group'; groupId: string } | { kind: 'set-user'; memberId: string } |
+export type Effect = {kind:'activate-group';groupId:string;memberId:string} | { kind: 'switch-group'; groupId: string } | { kind: 'set-user'; memberId: string } |
   { kind: 'navigate'; screen: string } | { kind: 'read-aloud'; text: string; speech: string } |
   { kind: 'export'; json: string };
 export type Issue = { code: string; message: string; options?: { id: string; label: string; action: Action }[] };

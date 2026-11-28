@@ -16,7 +16,6 @@ export type ParseResult = { status: 'parsed'; action: Action } | { status: 'clar
 export interface ParserAdapter { readonly id: 'rule' | 'mock' | 'ai'; parse(input: string, context: ParserContext): Promise<ParseResult> }
 export interface AIParser extends ParserAdapter { readonly id: 'ai' }
 export interface SpeechRecognitionProvider { transcribe(audio: Blob, locale: string): Promise<{ transcript: string; lang: string }> }
-export interface TextToSpeechProvider { speak(message: { text: string; speech: string }, locale: string): Promise<void> }
 export function parserContext(ctx: Context): ParserContext {
   const group = ctx.state.groups[ctx.groupId ?? ''];
   const own = expenseViews(ctx).filter(r => !r.reversed && ctx.events.some(e => e.type === 'ExpenseCommitted' && e.expense.id === r.expense.id && e.actor === ctx.actor)).at(-1);

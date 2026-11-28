@@ -8,6 +8,7 @@ const allocationSchema = z.strictObject({ member: idSchema, amount: amountSchema
 export const expenseFields = {
   title: nameSchema,
   total: amountSchema,
+  date: z.iso.date().optional(),
   payers: z.array(allocationSchema).min(1),
   sharedBy: z.array(idSchema).default([]),
   excluded: z.array(idSchema).default([]),
@@ -22,7 +23,7 @@ export const expenseFields = {
 };
 export const expenseInputSchema = z.strictObject(expenseFields);
 const changesSchema = z.strictObject({
-  title: nameSchema.optional(), total: amountSchema.optional(),
+  title: nameSchema.optional(), total: amountSchema.optional(), date: z.iso.date().optional(),
   payers: z.array(allocationSchema).min(1).optional(),
   sharedBy: z.array(idSchema).optional(), excluded: z.array(idSchema).optional(),
   split: splitSchema.optional(), values: z.record(idSchema, amountSchema).optional(),
@@ -53,7 +54,7 @@ export const singleCommandSchema = z.discriminatedUnion('type', [
 export const commandSchema = z.union([singleCommandSchema, z.strictObject({
   ...envelope, type: z.literal('Batch'), groupId: idSchema,
   commands: z.array(singleCommandSchema).min(1).max(10),
-})]);
+}), z.strictObject({ ...envelope, type: z.literal('Workflow'), commands: z.array(singleCommandSchema).min(1).max(10) })]);
 export type Command = z.infer<typeof commandSchema>;
 export type ExpenseInput = z.infer<typeof expenseInputSchema>;
 

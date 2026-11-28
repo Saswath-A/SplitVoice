@@ -4,7 +4,6 @@ import { DomainError } from '../schemas.js';
 import { safe, sum, simplifyDebts } from '../money.js';
 import { upiPayment } from '../presentation.js';
 import { text } from './text.js';
-import { expenseReadback } from '../readback.js';
 import { validateEventLog } from '../event-log.js';
 import { action, type Action, type ActionId } from './schemas.js';
 import { ActionIssue, type Context, type Data, type Plan } from './types.js';
@@ -54,7 +53,7 @@ export function planAction(input: Action, context: Context, commandId: string, i
     if (typeof reference === 'string' && Object.hasOwn(context.state.expenses, reference) && context.state.expenses[reference]!.groupId !== group!.id) fail('cross-group', text('crossGroup'));
     const candidates = expenseViews(context).filter(r => !r.reversed && (typeof reference === 'string'
       ? r.expense.id === reference || r.expense.title.toLocaleLowerCase('en') === reference.toLocaleLowerCase('en')
-      : r.expense.title.toLocaleLowerCase('en') === reference.title.toLocaleLowerCase('en') && localDate(r.at, context.timeZone) === reference.date));
+      : r.expense.title.toLocaleLowerCase('en') === reference.title.toLocaleLowerCase('en') && (r.expense.date ?? localDate(r.at, context.timeZone)) === reference.date));
     if (!candidates.length) return fail('unknown-expense', text('unknownExpense'));
     if (candidates.length > 1) throw new ActionIssue({ code: 'ambiguous-expense', message: text('expenseChoice'), options: candidates.map(r => ({ id: r.expense.id,
       label: `${r.expense.title} · ${localDate(r.at, context.timeZone)} · ${r.expense.id}`, action: replacePath(input, ['params', 'expense'], r.expense.id) })) });
@@ -115,6 +114,7 @@ export function planAction(input: Action, context: Context, commandId: string, i
     case 'REVERSE_EXPENSE': before = expense(input.params.expense); data = { kind: 'expenses', expenses: expenseViews(context).filter(r => r.expense.id === before!.id).map(r => ({ ...r, reversed: true })) }; add('DeleteExpense', { expenseId: before.id }); break;
     case 'CHANGE_PAYER': before = expense(input.params.expense); edit(before.id, { payers: [{ member: member(input.params.member, ['params','member']), amount: before.total }] }); break;
     case 'SET_MULTIPLE_PAYERS': edit(input.params.expense, { payers: input.params.payers.map((p, i) => ({ ...p, member: member(p.member, ['params','payers',String(i),'member']) })) }); break;
+    case 'CHANGE_EXPENSE_DATE': edit(input.params.expense, { date: input.params.date }); break;
     case 'CHANGE_DESCRIPTION': edit(input.params.expense, { title: input.params.title }); break;
     case 'CHANGE_TAX': edit(input.params.expense, { tax: input.params.tax }); break;
     case 'SET_EQUAL_SPLIT': edit(input.params.expense, { split: 'equal' }); break;
@@ -177,16 +177,10 @@ export function planAction(input: Action, context: Context, commandId: string, i
       else { before = context.state.expenses[latest.expenseId!]!.expense; data = { kind: 'expenses', expenses: expenseViews(context).filter(r => r.expense.id === before!.id).map(r => ({ ...r, reversed: true })) }; add('DeleteExpense', { expenseId: before.id }); }
       break;
     }
-    case 'NAVIGATE': if (!['groups','personal','backup'].includes(input.params.screen)) requireGroup(); effect = { kind: 'navigate', screen: input.params.screen }; break;
+    case 'NAVIGATE': if (!['groups','personal','backup','settings','back'].includes(input.params.screen)) requireGroup(); effect = { kind: 'navigate', screen: input.params.screen }; break;
     case 'EXPORT_BACKUP': data = { kind: 'backup', json: JSON.stringify(context.events) }; effect = { kind: 'export', json: data.json }; break;
     case 'IMPORT_BACKUP': validateEventLog(input.params.json); break;
-    case 'READ_ALOUD': {
-      if (!context.pendingAction || context.pendingAction.action !== 'CREATE_EXPENSE') fail('preview-required', text('previewRequired'));
-      const { pendingAction: _pending, ...withoutPending } = context;
-      const preview = planAction(context.pendingAction, withoutPending, `${commandId}:read`, id);
-      if (!preview.after) fail('preview-required', text('previewRequired'));
-      const message = expenseReadback(preview.after, requireGroup(), context.actor); effect = { kind: 'read-aloud', ...message }; break;
-    }
+    case 'READ_ALOUD': fail('unsupported', text('visualOnly'));
     case 'HELP': data = { kind: 'help', actions: [] }; break;
     case 'CLARIFY': fail('clarification', input.params.question ?? text('clarify'));
     default: fail('unsupported', text('unsupported'));

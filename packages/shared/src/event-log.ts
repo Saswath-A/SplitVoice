@@ -13,7 +13,7 @@ export const expenseEventSchema = z.strictObject({
 const meta = {
   id: eventId, at: z.iso.datetime({ offset: true }), groupId: eventId.nullable(),
   actor: idSchema, source: z.enum(['ui', 'voice', 'ai']), idempotencyKey: idSchema,
-  batchIndex: z.number().int().min(0).max(9).optional(),
+  batchIndex: z.number().int().min(0).max(9).optional(), workflow: z.literal(true).optional(),
 };
 export const eventSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...meta, type: z.literal('GroupCreated'), group: z.strictObject({ id: eventId, name: idSchema, members: z.array(member) }) }),
@@ -80,11 +80,11 @@ function verifyBatch(state: State, batch: Event[]): State {
       if (batch[cursor]!.batchIndex !== index || index >= 10) throw new Error('Invalid batch index');
       const part: Event[] = [];
       do {
-        const { batchIndex: _index, ...event } = batch[cursor++]!;
+        const { batchIndex: _index, workflow: _workflow, ...event } = batch[cursor++]!;
         part.push({ ...event, idempotencyKey: `${first.idempotencyKey}:part:${index}` });
       } while (cursor < batch.length && batch[cursor]!.batchIndex === index);
       const command = commandFor(part);
-      if (!['CreateExpense', 'EditExpense', 'DeleteExpense', 'MarkPaid', 'ReversePayment', 'EditPayment', 'AddMember'].includes(command.type)) throw new Error('Invalid batch command');
+      if (!(first.workflow ? ['CreateGroup','AddMember','RenameGroup','RenameMember','CreateExpense','EditExpense','DeleteExpense','MarkPaid','ReversePayment','EditPayment','LogPersonal'] : ['CreateExpense', 'EditExpense', 'DeleteExpense', 'MarkPaid', 'ReversePayment', 'EditPayment', 'AddMember']).includes(command.type)) throw new Error('Invalid batch command');
       next = verifyBatch(next, part); index++;
     }
     return next;
@@ -133,7 +133,7 @@ export function validateEventLog(json: string): ValidatedLog {
     for (const event of batch) {
       if (ids.has(event.id)) throw new Error('Duplicate event ID');
       ids.add(event.id);
-      if (event.actor !== first.actor || event.source !== first.source || event.at !== first.at || event.groupId !== first.groupId) {
+      if (event.source !== first.source || event.at !== first.at || event.workflow !== first.workflow || (!first.workflow && (event.actor !== first.actor || event.groupId !== first.groupId)) || (first.workflow && event.source !== 'ui')) {
         throw new Error('Inconsistent command batch');
       }
     }
@@ -142,7 +142,7 @@ export function validateEventLog(json: string): ValidatedLog {
       const net = Object.values(balances(state, groupId));
       if (net.reduce((total, n) => total + BigInt(n), 0n) !== 0n) throw new Error('Unbalanced group');
     }
-    if (first.groupId !== null) versions.set(first.groupId, (versions.get(first.groupId) ?? 0) + 1);
+    for (const groupId of new Set(batch.map(e => e.groupId).filter((id): id is string => id !== null))) versions.set(groupId, (versions.get(groupId) ?? 0) + 1);
     batches.push(batch);
   }
   return { events, state, versions, batches };

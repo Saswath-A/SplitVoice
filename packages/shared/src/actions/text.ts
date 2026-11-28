@@ -1,5 +1,6 @@
 import { moneyParts } from '../presentation.js';
 export const actionMessages = { en: {
+  visualOnly: 'Responses are visual only. Read the confirmation below.',
   review: 'Review this action, then confirm to save it.', completed: 'Action completed.', cancelled: 'Action cancelled. Nothing was saved.',
   dryRun: 'Dry run only. No persistent data was changed.', failed: 'The action could not finish. Review the details and try again.',
   stale: 'This preview is stale. Review the action again before confirming.', confirmButton: 'Use the Confirm button for the pending action.',

@@ -10,3 +10,7 @@ export * from './actions/types.js';
 export * from './actions/registry.js';
 export * from './actions/session.js';
 export * from './actions/parser.js';
+
+export * from './voice/protocol.js';
+export * from './voice/controller.js';
+export * from './voice/resolution.js';

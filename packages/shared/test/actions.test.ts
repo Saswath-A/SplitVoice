@@ -98,7 +98,7 @@ it('catalog is complete, strict, unique and disables domain gaps', async () => {
   expect(actionSchema.safeParse({ action: 'SET_BALANCE', params: {} }).success).toBe(false);
   expect(actionSchema.safeParse({ action: 'CREATE_EXPENSE', params: { total: 12.5 } }).success).toBe(false);
   const t = await setup();
-  for (const id of ['ARCHIVE_GROUP','CHANGE_CATEGORY','CHANGE_EXPENSE_DATE','REMOVE_MEMBER','REVERSE_PERSONAL_EXPENSE'] as const) expect((await t.session.prepare({ action: id, params: {} })).status).toBe('unsupported');
+  for (const id of ['ARCHIVE_GROUP','CHANGE_CATEGORY','READ_ALOUD','REMOVE_MEMBER','REVERSE_PERSONAL_EXPENSE'] as const) expect((await t.session.prepare({ action: id, params: {} })).status).toBe('unsupported');
 });
 
 it('enforces registry context requirements before read-only results or navigation', async () => {

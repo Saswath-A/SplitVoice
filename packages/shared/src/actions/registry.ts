@@ -12,7 +12,7 @@ export const pendingReasons: Partial<Record<ActionId, string>> = {
   RESTORE_GROUP: 'Requires archival state and a restore policy.',
   REMOVE_MEMBER: 'Requires historical membership and outstanding-debt removal rules.',
   RESTORE_EXPENSE: 'Requires explicit restoration lineage; reversing a reversal is not currently defined.',
-  CHANGE_EXPENSE_DATE: 'Expenses have recording timestamps, not editable occurrence dates.',
+  READ_ALOUD: 'Voice responses are disabled. Results and confirmations are visual only.',
   CHANGE_CATEGORY: 'The expense schema has no category field.',
   GET_PAIRWISE_BALANCE: 'Net group balances do not uniquely establish original pairwise IOUs. Use clearly labelled settlement suggestions.',
   UPDATE_PERSONAL_EXPENSE: 'Personal entries have no edit/reversal command or projection.',

@@ -25,6 +25,7 @@ export type Event = (Payload | AdditionalPayload) & {
   id: string; at: string; groupId: string | null; actor: string;
   source: Command['source']; idempotencyKey: string;
   batchIndex?: number | undefined;
+  workflow?: true | undefined;
 };
 export type LedgerEntry = {
   eventId: string; at: string; groupId: string; type: 'expense' | 'reversal' | 'payment';
@@ -178,6 +179,20 @@ export function createCommandHandler(runtime: Runtime) {
     if (!parsed.success) return { ok: false, code: 'invalid-command', details: parsed.error.issues };
     const command = parsed.data;
     try {
+      if (command.type === 'Workflow') {
+        if (command.source !== 'ui') throw new DomainError('ui-only');
+        const at = runtime.now(), events: Event[] = [];
+        let current = state;
+        for (const [index, child] of command.commands.entries()) {
+          if (child.source !== 'ui' || child.idempotencyKey !== `${command.idempotencyKey}:part:${index}` ||
+            !['CreateGroup','AddMember','RenameGroup','RenameMember','CreateExpense','EditExpense','DeleteExpense','MarkPaid','ReversePayment','EditPayment','LogPersonal'].includes(child.type)) throw new DomainError('invalid-command');
+          const result = handle(current, child);
+          if (!result.ok) return result;
+          const part = result.events.map(e => ({ ...e, at, idempotencyKey: command.idempotencyKey, batchIndex: index, workflow: true as const }));
+          current = part.reduce(evolve, current); events.push(...part);
+        }
+        return { ok: true, events };
+      }
       if (command.type === 'Batch') {
         const at = runtime.now();
         let current = state;
@@ -299,7 +314,7 @@ export function createCommandHandler(runtime: Runtime) {
 }
 
 export type Handler = ReturnType<typeof createCommandHandler>;
-export type WriteOptions = { expectedVersion: number; expectedGroupLog?: string };
+export type WriteOptions = { expectedVersion: number; expectedGroupLog?: string; expectedLog?: string };
 type MaybePromise<T> = T | Promise<T>;
 export interface EventStore {
   read(): MaybePromise<readonly Event[]>;
@@ -317,6 +332,7 @@ export function checkWriteVersion(state: State, command: Command, options: Write
   if (options && (!Number.isSafeInteger(options.expectedVersion) || options.expectedVersion < 0)) {
     return { ok: false, code: 'invalid-version' };
   }
+  if (command.type === 'Workflow') return options?.expectedLog === JSON.stringify(events) ? undefined : { ok: false, code: 'stale-version' };
   if (command.type === 'LogPersonal') return;
   if (command.type === 'CreateGroup') {
     return options && options.expectedVersion !== 0 ? { ok: false, code: 'stale-version', details: { actualVersion: 0 } } : undefined;

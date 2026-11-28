@@ -35,6 +35,7 @@ export class ActionSession {
     }
     this.scope = { ...scope };
   }
+  async dispatchEffect(effect: Effect) { if (!this.effects) throw new ActionIssue({ code: 'capability-unavailable', message: text('missingEffect') }); await this.effects(effect); }
   setEffects(effects: (effect: Effect) => Promise<void>) { this.effects = effects; }
   async submit(input: string, adapter: ParserAdapter = new RuleBasedParser(), dryRun = false): Promise<ExecutionResult> {
     const started = Date.now();

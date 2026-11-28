@@ -57,8 +57,7 @@ export class DexieEventStore implements EventStore {
       if (!result.ok) return result;
       const sequences = await this.db.events.bulkAdd(result.events.map(event => ({ event })), { allKeys: true });
       await this.db.idempotencyKeys.add({ key: command.idempotencyKey, sequences });
-      const groupId = result.events[0]?.groupId;
-      if (groupId != null) await this.db.groupVersions.put({ groupId, version: (versions.get(groupId) ?? 0) + 1 });
+      for (const groupId of new Set(result.events.map(e => e.groupId).filter((id): id is string => id !== null))) await this.db.groupVersions.put({ groupId, version: (versions.get(groupId) ?? 0) + 1 });
       return result;
     });
   }
