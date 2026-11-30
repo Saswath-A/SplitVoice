@@ -10,7 +10,7 @@ export function LiveVoiceControls({transcript,busy,change,onActive,onFinal,compa
  const speech=useRef<SarvamLiveTranscriber|undefined>(undefined),base=useRef(''),callbacks=useRef({change,onActive,onFinal}),started=useRef(0);
  callbacks.current={change,onActive,onFinal};
  useEffect(()=>{
-  speech.current=new SarvamLiveTranscriber({onState:next=>{setState(next);callbacks.current.onActive?.(['requesting','recording','processing'].includes(next));if(next==='recording'){started.current=Date.now();setSeconds(0);}},onText:text=>callbacks.current.change(text),onComplete:text=>{callbacks.current.change(text);callbacks.current.onFinal?.(text);},onError:failure=>{callbacks.current.change(base.current);setError(diagnose(failure));}},Boolean(onFinal));
+  speech.current=new SarvamLiveTranscriber({onState:next=>{setState(next);callbacks.current.onActive?.(['requesting','recording','processing'].includes(next));if(next==='recording'){started.current=Date.now();setSeconds(0);}},onText:text=>callbacks.current.change(text),onComplete:text=>{callbacks.current.change(text);callbacks.current.onFinal?.(text);},onError:failure=>{callbacks.current.change(base.current);setError(diagnose(failure));}},false);
   return()=>{speech.current?.cancel();};
  },[]);
  useEffect(()=>{if(busy)speech.current?.cancel();},[busy]);
