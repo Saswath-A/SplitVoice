@@ -142,10 +142,14 @@ input[type=checkbox]:checked::after {
   text-decoration: none;
   color: var(--text);
   font-weight: 700;
-  font-size: 19px;
-  letter-spacing: -0.4px;
+  font-size: 20px;
+  letter-spacing: -0.5px;
   min-height: 44px;
 }
+.brand-wordmark { display: inline-flex; align-items: baseline; font-weight: 800; letter-spacing: -0.03em; }
+.brand-split { color: var(--text); }
+.brand-voice { color: var(--primary); }
+.brand-hero-mark { display: flex; justify-content: center; margin-bottom: 12px; }
 .logo-badge {
   width: 34px;
   height: 34px;
@@ -280,12 +284,15 @@ legend { padding: 0 10px 0 0; font-size: 14px; font-weight: 600; color: var(--mu
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 16px;
+  padding: 16px 18px;
   gap: 12px;
   text-align: left;
-  min-height: 56px;
+  min-height: 60px;
+  transition: background-color 150ms cubic-bezier(0.2, 0, 0, 1), border-color 150ms cubic-bezier(0.2, 0, 0, 1), transform 150ms cubic-bezier(0.2, 0, 0, 1);
 }
-.group-row strong { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.group-row:hover:not(:disabled) { transform: translateY(-1px); }
+.group-row strong { font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
+.group-row span:last-child { font-size: 13px; color: var(--muted); padding: 4px 10px; border-radius: 999px; background: var(--bg); border: var(--border); }
 .group-context {
   display: flex;
   justify-content: space-between;

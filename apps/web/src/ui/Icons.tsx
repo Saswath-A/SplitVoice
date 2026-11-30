@@ -1,3 +1,25 @@
+export function BrandMark({ size = 34 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <path d="M31 10A22 22 0 0 0 31 54V10Z" fill="#0D9488" />
+      <path d="M31 14A18 18 0 0 0 31 50V14Z" fill="#10B981" />
+      <path d="M21 22h9M21 28h9M22 22c3.5 0 5.5 1.8 5.5 4.2 0 2.6-2 4.3-5.5 4.3h-1l7.5 11.5" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M34 15c4.4 0 8 3.6 8 8v10c0 4.4-3.6 8-8 8V15Z" fill="#0D9488" />
+      <path d="M37.5 21h4.5M37.5 26h4.5M37.5 31h4.5" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" />
+      <path d="M34 45v4h6" stroke="#0D9488" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M46 19v18M51 23v10M56 26v4" stroke="#0D9488" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function BrandWordmark() {
+  return (
+    <span className="brand-wordmark">
+      <span className="brand-split">Split</span><span className="brand-voice">Voice</span>
+    </span>
+  );
+}
+
 export function IconPersonal({ filled = false }: { filled?: boolean }) {
   return filled ? (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">

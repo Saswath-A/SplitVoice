@@ -13,7 +13,7 @@ import { computePersonalSummary } from './personal-summary.js';
 import { availableMembersForGroup, computePeopleBalances, normalizeNameKey, saveMemberToDirectory, syncMembersFromState, type SavedMember } from './members-db.js';
 import { SarvamLiveTranscriber } from './live-transcriber.js';
 import { parseVcfContacts } from './ui/vcard.js';
-import { IconContacts, IconGroups, IconMic, IconPersonal, IconReceipt, IconStop, IconStore, IconWallet } from './ui/Icons.js';
+import { BrandMark, BrandWordmark, IconContacts, IconGroups, IconMic, IconPersonal, IconReceipt, IconStop, IconStore, IconWallet } from './ui/Icons.js';
 import { amount, date } from './format.js';
 import { errorText, t, type MessageKey } from './locale.js';
 
@@ -300,8 +300,8 @@ export function App() {
   if (showSplash) {
     return <div className="center-screen">
       <div className="splash-card" role="status" aria-live="polite">
-        <div className="logo-badge large">SV</div>
-        <h1>{t('app')}</h1>
+        <div className="brand-hero-mark"><BrandMark size={72} /></div>
+        <h1><BrandWordmark /></h1>
         <p className="muted">{t('tagline')}</p>
         <div className="progress-track"><div className="progress-fill" /></div>
       </div>
@@ -311,7 +311,7 @@ export function App() {
   if (!onboarded) {
     return <div className="center-screen">
       <div className="onboarding-card">
-        <div className="logo-badge large">SV</div>
+        <div className="brand-hero-mark"><BrandMark size={64} /></div>
         <h1>{t('welcomeTitle')}</h1>
         <p className="subtitle">{t('welcomeSubtitle')}</p>
         <form onSubmit={e => {
@@ -340,9 +340,9 @@ export function App() {
 
   return <div className={screen === 'settings' ? 'app app-studio' : 'app'}>
     <header className="md3-appbar">
-      <a className="appbar-brand" href="#" onClick={e => { e.preventDefault(); navigate('groups'); }}>
-        <span className="logo-badge" aria-hidden="true">SV</span>
-        <span>{t('app')}</span>
+      <a className="appbar-brand" href="#" aria-label={t('app')} onClick={e => { e.preventDefault(); navigate('groups'); }}>
+        <BrandMark size={34} />
+        <BrandWordmark />
       </a>
       <div className="appbar-actions">
         <span className={`llm-pill ${proxy.config.intent.model ? '' : 'basic'}`}>
