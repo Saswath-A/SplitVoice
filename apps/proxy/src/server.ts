@@ -7,6 +7,7 @@ import { defaultConfig,keyEnv,validateConfig,validateRequest } from './config.ts
 import { HttpIntentProvider } from './providers.ts';
 import {interpret,executeConfirmed} from './prototype.ts';
 import { SarvamStt } from './stt.ts';
+import { SarvamTts } from './tts.ts';
 import {attachLiveSpeech,type ConnectSpeech} from './live-stt.ts';
 import { providerIds,ProviderError,type AiConfig,type ProviderId,type Fetch } from './types.ts';
 export type Session={csrf:string;expires:number;keys:Partial<Record<ProviderId,string>>;config:AiConfig;window:number;count:number};
@@ -59,6 +60,12 @@ export function createProxy(fetcher:Fetch=fetch,environment:NodeJS.ProcessEnv=pr
     const bytes=await body(req,8*1024*1024),form=await new Request('http://localhost',{method:'POST',headers:{'content-type':req.headers['content-type']??''},body:new Uint8Array(bytes)}).formData();
     const file=form.get('file');if(!(file instanceof Blob))throw new ProviderError('invalid-audio',400);
     json(res,200,await new SarvamStt(key('sarvam'),fetcher).transcribe(file,session.config.stt,controller.signal));return;
+   }
+   if(route==='/api/tts'&&req.method==='POST'){
+    stage='tts';provider='sarvam';model='bulbul:v3';
+    const input=JSON.parse((await body(req)).toString()) as {text?:unknown;language?:unknown};
+    if(typeof input.text!=='string'||!input.text.trim()||input.text.length>1000||(input.language!==undefined&&typeof input.language!=='string'))throw new ProviderError('invalid-request',400);
+    json(res,200,await new SarvamTts(key('sarvam'),fetcher).synthesize(input.text,input.language,{config:session.config.intent,key:key(session.config.intent.provider)},controller.signal));return;
    }
    if(route==='/api/test'&&req.method==='POST'){
     stage='test';const input=JSON.parse((await body(req)).toString()) as {target?:string};

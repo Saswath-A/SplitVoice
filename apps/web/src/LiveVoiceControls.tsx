@@ -5,12 +5,12 @@ import {diagnose} from './ai-errors.js';
 import {BrandMark, IconMic} from './ui/Icons.js';
 import {t} from './locale.js';
 
-export function LiveVoiceControls({transcript,busy,change,onActive,onFinal,compact=false}:{transcript:string;busy:boolean;change:(s:string)=>void;onActive?:(active:boolean)=>void;onFinal?:(text:string)=>void;compact?:boolean}){
+export function LiveVoiceControls({transcript,busy,change,onActive,onFinal,onLanguage,compact=false}:{transcript:string;busy:boolean;change:(s:string)=>void;onActive?:(active:boolean)=>void;onFinal?:(text:string)=>void;onLanguage?:(lang:string|null)=>void;compact?:boolean}){
  const [state,setState]=useState<RecordingState>('idle'),[seconds,setSeconds]=useState(0),[error,setError]=useState<ReturnType<typeof diagnose>>();
- const speech=useRef<SarvamLiveTranscriber|undefined>(undefined),base=useRef(''),callbacks=useRef({change,onActive,onFinal}),started=useRef(0);
- callbacks.current={change,onActive,onFinal};
+ const speech=useRef<SarvamLiveTranscriber|undefined>(undefined),base=useRef(''),callbacks=useRef({change,onActive,onFinal,onLanguage}),started=useRef(0);
+ callbacks.current={change,onActive,onFinal,onLanguage};
  useEffect(()=>{
-  speech.current=new SarvamLiveTranscriber({onState:next=>{setState(next);callbacks.current.onActive?.(['requesting','recording','processing'].includes(next));if(next==='recording'){started.current=Date.now();setSeconds(0);}},onText:text=>callbacks.current.change(text),onComplete:text=>{callbacks.current.change(text);callbacks.current.onFinal?.(text);},onError:failure=>{callbacks.current.change(base.current);setError(diagnose(failure));}},false);
+  speech.current=new SarvamLiveTranscriber({onState:next=>{setState(next);callbacks.current.onActive?.(['requesting','recording','processing'].includes(next));if(next==='recording'){started.current=Date.now();setSeconds(0);}},onText:text=>callbacks.current.change(text),onComplete:text=>{callbacks.current.change(text);callbacks.current.onFinal?.(text);},onLanguage:lang=>callbacks.current.onLanguage?.(lang),onError:failure=>{callbacks.current.change(base.current);setError(diagnose(failure));}},false);
   return()=>{speech.current?.cancel();};
  },[]);
  useEffect(()=>{if(busy)speech.current?.cancel();},[busy]);

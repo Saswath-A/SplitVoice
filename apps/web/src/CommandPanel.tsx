@@ -10,6 +10,7 @@ import {diagnose} from './ai-errors.js';
 import type {DiagnosticReview} from './VoiceStudio.js';
 import { ApiError,proxy } from './ai-client.js';
 import { SarvamLiveTranscriber } from './live-transcriber.js';
+import { detectReplyLanguage, isBrowserTtsSupported, speakReply, stopReplyAudio, unlockReplyAudio } from './tts-client.js';
 import { t } from './locale.js';
 
 function NumberValue({ value }: { value: number }) { return <span className="money">{amount(value, true)}</span>; }
@@ -129,8 +130,30 @@ export function CommandPanel({ group, identity, review, hidden = false, refresh 
   const lastReview=useRef<string|undefined>(undefined);
   const abort=useRef<AbortController|undefined>(undefined);
   const [voiceHistory,setVoiceHistory]=useState<{input:string;result:ExecutionResult}[]>([]);
-  useEffect(()=>{void loadAiSettings();return()=>abort.current?.abort();},[]);
-  useEffect(()=>{abort.current?.abort();generation.current++;setBusy(false);setProcessingAi(false);voice.sync(group?.id,identity);setOverride(undefined);setVoiceHistory([]);setNormalized('');},[group?.id,identity]);
+  const [spokenLang,setSpokenLang]=useState<string|null>(null);
+  const [autoSpeak,setAutoSpeak]=useState(true);
+  const [speaking,setSpeaking]=useState(false);
+  const [spokenTranslation,setSpokenTranslation]=useState('');
+  const [ttsError,setTtsError]=useState('');
+  const ttsAbort=useRef<AbortController|undefined>(undefined);
+  const lastSpokenKey=useRef('');
+  const inputRef=useRef(input);inputRef.current=input;
+  const spokenLangRef=useRef(spokenLang);spokenLangRef.current=spokenLang;
+  useEffect(()=>{void loadAiSettings();return()=>{abort.current?.abort();ttsAbort.current?.abort();stopReplyAudio();};},[]);
+  useEffect(()=>{abort.current?.abort();ttsAbort.current?.abort();stopReplyAudio();setSpeaking(false);setSpokenTranslation('');setTtsError('');generation.current++;setBusy(false);setProcessingAi(false);voice.sync(group?.id,identity);setOverride(undefined);setVoiceHistory([]);setNormalized('');},[group?.id,identity]);
+  const playReply=async(text:string,lang:string)=>{
+    ttsAbort.current?.abort();
+    const ctrl=new AbortController();ttsAbort.current=ctrl;
+    setSpeaking(true);setSpokenTranslation('');setTtsError('');
+    try{
+      const res=await speakReply(text,lang,ctrl.signal);
+      if(!ctrl.signal.aborted&&res.spokenText&&res.spokenText!==text)setSpokenTranslation(res.spokenText);
+    }catch(e){
+      if(!ctrl.signal.aborted){
+        setTtsError(e instanceof ApiError?diagnose(e).title:(e instanceof Error&&e.name==='NotAllowedError'?'Tap Listen to hear voice reply.':'Voice playback unavailable.'));
+      }
+    }finally{if(ttsAbort.current===ctrl)setSpeaking(false);}
+  };
   const [showHelp, setShowHelp] = useState(false);
   useEffect(() => actions.subscribe(() => render(n => n + 1)), []);
   const latest = override??actions.history.at(-1)?.result;
@@ -143,11 +166,21 @@ export function CommandPanel({ group, identity, review, hidden = false, refresh 
     finally { if(current===generation.current){setBusy(false);setProcessingAi(false);} }
   }
   useEffect(()=>{if(review&&lastReview.current!==review.id){lastReview.current=review.id;setInput(review.input);actions.cancel();void run(()=>voice.preview(review.raw,review.input,review.selections));}},[review]);
+  useEffect(()=>{
+    if(!display||busy)return;
+    if(!['clarification','preview'].includes(display.status))return;
+    const key=`${display.status}:${display.response}`;
+    if(lastSpokenKey.current===key)return;
+    lastSpokenKey.current=key;
+    if(autoSpeak&&isBrowserTtsSupported()){
+      void playReply(display.response,detectReplyLanguage(inputRef.current,spokenLangRef.current));
+    }
+  },[display,busy,autoSpeak]);
   if (hidden) return null;
   return <section className="command-panel" aria-label={t('commandTitle')}>
     <div className="command-header"><h2>{t('commandTitle')}</h2>{group&&<span className="muted">{t('commandGroupContext',{group:group.name})}</span>}</div>
-    <VoiceControls compact key={`${group?.id??'global'}:${identity}`} transcript={input} busy={busy} change={setInput} onActive={setLiveActive} onFinal={text=>{setNormalized(text);abort.current=new AbortController();setProcessingAi(true);void run(()=>submitVoice(text,abort.current!.signal,setNormalized));}} />
-    <form className="command-form" onSubmit={e => { e.preventDefault(); if(busy||liveActive)return;setProcessingAi(Boolean(proxy.config.intent.model&&!localControl(input)));abort.current=new AbortController();if(localControl(input)==='help')setShowHelp(true);void run(() => submitVoice(input,abort.current!.signal,setNormalized)); }}>
+    <VoiceControls compact key={`${group?.id??'global'}:${identity}`} transcript={input} busy={busy} change={setInput} onLanguage={setSpokenLang} onActive={active=>{if(active)unlockReplyAudio();setLiveActive(active);}} onFinal={text=>{unlockReplyAudio();setNormalized(text);abort.current=new AbortController();setProcessingAi(true);void run(()=>submitVoice(text,abort.current!.signal,setNormalized,true));}} />
+    <form className="command-form" onSubmit={e => { e.preventDefault(); if(busy||liveActive)return;unlockReplyAudio();setProcessingAi(Boolean(proxy.config.intent.model&&!localControl(input)));abort.current=new AbortController();if(localControl(input)==='help')setShowHelp(true);void run(() => submitVoice(input,abort.current!.signal,setNormalized,true)); }}>
       <label className="field" htmlFor="khata-command"><span>{t('commandInput')}</span></label><textarea id="khata-command" data-testid="command-input" disabled={busy||liveActive} required maxLength={1000} value={input} onChange={e => setInput(e.target.value)} />
       <div className="actions"><button className="primary" disabled={busy||liveActive}>{busy ? t('commandWorking') : t('commandSubmit')}</button>{input&&!busy&&!liveActive&&<button type="button" onClick={()=>setInput('')}>{t('clearText')}</button>}{busy&&processingAi&&<button type="button" onClick={()=>{generation.current++;abort.current?.abort();setOverride(voice.cancel());setBusy(false);setProcessingAi(false);}}>{t('aiCancelRequest')}</button>}</div>
     </form>
@@ -165,6 +198,15 @@ export function CommandPanel({ group, identity, review, hidden = false, refresh 
           <div className="new-member-chips">{voiceDisplay.newMembers.map(m => <span className="new-person-chip" key={m.id}>{m.name} <span className="unknown-badge">{t('newPersonChip')}</span></span>)}</div>
         </div>}
         <p><HighlightUnknownNames text={display.response} names={highlightNames} /></p>
+        {spokenTranslation && <p className="muted">{spokenTranslation}</p>}
+        {isBrowserTtsSupported() && <div className="tts-bar">
+          <button type="button" onClick={() => { unlockReplyAudio(); if (speaking) { ttsAbort.current?.abort(); stopReplyAudio(); setSpeaking(false); } else { void playReply(display.response, detectReplyLanguage(input, spokenLang)); } }}>
+            {speaking ? t('ttsStop') : t('ttsListen')}
+          </button>
+          <button type="button" aria-pressed={autoSpeak} onClick={() => setAutoSpeak(a => !a)}>{t('ttsAuto')}</button>
+          {speaking && <span className="muted" role="status">{t('ttsSpeaking')}</span>}
+          {ttsError && <span className="muted" role="status">{ttsError}</span>}
+        </div>}
         {highlightNames.length > 0 && input && <p className="muted"><HighlightUnknownNames text={input} names={highlightNames} /></p>}
         {display.preview?.before && <><h3>{t('before')}</h3><ExpenseDetails expense={display.preview.before} {...(group ? { group } : {})} /><h3>{t('after')}</h3></>}
         <ResultData data={display.data} {...(group ? { group } : {})} />

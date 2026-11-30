@@ -10,10 +10,10 @@ export class LiveTranscript {
  get pending(){return [...this.parts.values()].some(p=>!p.final);}
 }
 export interface LiveSpeechProvider {start():Promise<void>;stop():void;cancel():void;}
-type Callbacks={onState:(state:RecordingState)=>void;onText:(text:string)=>void;onComplete:(text:string)=>void;onError:(error:ApiError)=>void};
+type Callbacks={onState:(state:RecordingState)=>void;onText:(text:string)=>void;onComplete:(text:string)=>void;onError:(error:ApiError)=>void;onLanguage?:(language:string|null)=>void};
 export class SarvamLiveTranscriber implements LiveSpeechProvider {
  private socket:WebSocket|undefined;private stream:MediaStream|undefined;private context:AudioContext|undefined;private node:AudioWorkletNode|undefined;private source:MediaStreamAudioSourceNode|undefined;private mute:GainNode|undefined;
- private timer:ReturnType<typeof setTimeout>|undefined;private opening:ReturnType<typeof setTimeout>|undefined;private generation=0;private active=false;private finishing=false;private transcript=new LiveTranscript();private encoder:Pcm16Encoder|undefined;private abort:AbortController|undefined;
+ private timer:ReturnType<typeof setTimeout>|undefined;private opening:ReturnType<typeof setTimeout>|undefined;private generation=0;private active=false;private finishing=false;private transcript=new LiveTranscript();private encoder:Pcm16Encoder|undefined;private abort:AbortController|undefined;private detectedLang:string|null=null;
  constructor(private readonly callbacks:Callbacks,private readonly finishOnTurn=false){}
  async start(){
   if(this.active)return;this.active=true;this.finishing=false;this.transcript=new LiveTranscript();const generation=++this.generation;this.callbacks.onState('requesting');
@@ -43,9 +43,10 @@ export class SarvamLiveTranscriber implements LiveSpeechProvider {
       this.callbacks.onState('recording');this.timer=setTimeout(()=>this.stop(),10*60000-5000);
      }else if(value.event==='transcript.partial'||value.event==='transcript.final'){
       if(typeof value.text!=='string'||!Number.isInteger(value.utterance_idx)||Number(value.utterance_idx)<0||value.text.length>8000)throw new ApiError('invalid-response');
+      if(typeof value.language==='string'&&value.language.trim()){this.detectedLang=value.language.trim();this.callbacks.onLanguage?.(this.detectedLang);}
       const text=this.transcript.update(Number(value.utterance_idx),value.text,value.event==='transcript.final');if(text.length>8000)throw new ApiError('response-too-large');this.callbacks.onText(text);if(value.event==='transcript.final'&&this.finishOnTurn&&!this.finishing)this.stop();
      }else if(value.event==='done'){
-      if(this.transcript.pending)throw new ApiError('stream-incomplete');const text=this.transcript.finalized;this.cleanup();if(!text){this.callbacks.onState('error');this.callbacks.onError(new ApiError('no-speech'));return;}this.callbacks.onState('idle');this.callbacks.onComplete(text);
+      if(this.transcript.pending)throw new ApiError('stream-incomplete');const text=this.transcript.finalized;const lang=this.detectedLang;this.cleanup();if(!text){this.callbacks.onState('error');this.callbacks.onError(new ApiError('no-speech'));return;}this.callbacks.onLanguage?.(lang);this.callbacks.onState('idle');this.callbacks.onComplete(text);
      }
     }catch(error){this.fail(error instanceof ApiError?error:new ApiError('invalid-response'));}
    };

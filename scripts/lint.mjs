@@ -13,7 +13,7 @@ for(const file of files){
   for(const d of parsed.parseDiagnostics)fail(file,ts.flattenDiagnosticMessageText(d.messageText,' '));
  }else if(spawnSync(process.execPath,['--check',file]).status!==0)fail(file,'Invalid JavaScript syntax');
  if(file.startsWith('apps/web/src/')&&!file.endsWith('.test.ts')){
-  if(/speechSynthesis|SpeechSynthesisUtterance|VITE_[A-Z_]*(?:KEY|TOKEN|SECRET)/.test(source))fail(file,'Speech playback and frontend secrets are prohibited.');
+  if(/VITE_[A-Z_]*(?:KEY|TOKEN|SECRET)/.test(source))fail(file,'Frontend secrets are prohibited.');
   if(/console\.(?:log|error|debug)\(/.test(source))fail(file,'User transcripts and credentials must not be logged.');
  }
  if(file.startsWith('apps/proxy/src/')&&/console\.(?:error|debug)\(/.test(source))fail(file,'Avoid logging provider response bodies or credentials.');

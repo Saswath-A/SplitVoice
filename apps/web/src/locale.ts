@@ -179,6 +179,10 @@ export const messages = { en: {
   membersInputLabel: 'Members (comma-separated)',
   langAuto: 'Auto',
   demoLoaded: 'Demo expense added to {group}.',
+  ttsListen: 'Listen',
+  ttsStop: 'Stop voice',
+  ttsAuto: 'Auto-voice',
+  ttsSpeaking: 'Speaking…',
 } } as const;
 export type MessageKey = keyof typeof messages.en;
 export function t(key: MessageKey, params: Record<string, string | number> = {}): string {

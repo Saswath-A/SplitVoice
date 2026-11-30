@@ -44,7 +44,7 @@ export function localControl(input:string):'confirm'|'cancel'|'undo'|'back'|'set
  if(/^(open settings|settings|அமைப்புகள்|सेटिंग्स)$/.test(s))return 'settings';
  if(/^(help|உதவி|मदद)$/.test(s))return 'help';
 }
-export async function submitVoice(input:string,signal:AbortSignal,onNormalized?:(text:string)=>void):Promise<ExecutionResult|VoiceResult>{
+export async function submitVoice(input:string,signal:AbortSignal,onNormalized?:(text:string)=>void,resetContext=false):Promise<ExecutionResult|VoiceResult>{
  const control=localControl(input);
  if(control==='cancel'){voice.cancel();return actions.cancel();}
  if(control==='confirm'){const p=voice.pending?.token??actions.pendingResult?.preview?.token;return p?voice.pending?voice.confirm(p):actions.confirm(p):actions.report({code:'clarification',message:t('voiceNoPending')});}
@@ -52,6 +52,7 @@ export async function submitVoice(input:string,signal:AbortSignal,onNormalized?:
  if(control==='back'||control==='settings')return actions.prepare(action('NAVIGATE',{screen:control==='back'?'back':'settings'}));
  if(control==='help')return actions.prepare(action('HELP',{}));
  if(!proxy.config.intent.model)throw new ApiError('model-required');
+ if(resetContext)voice.cancel();
  const source=voice.sourceFor(input),ctx=await actions.context();voice.invalidatePreview();actions.cancel();let reply;
  try{reply=await proxy.call('/interpret',{transcript:source,context:voice.minimalContext(ctx)},signal) as import('@splitvoice/shared').IntentResult & {normalizedInstruction:string};if(typeof reply.normalizedInstruction!=='string')throw new ApiError('invalid-response');}catch(error){
   try{await store.db.modelRuns.put({id:actionRuntime.key(),input:source,rawOutput:'',accepted:[],rejected:[{code:error instanceof ApiError?error.code:'invalid-response'}],latencyMs:proxy.last?.latencyMs??0,modelId:`${proxy.config.intent.provider}/${proxy.config.intent.model}`});}catch{/* Diagnostics must not block manual operations. */}
