@@ -1,0 +1,7 @@
+packages:
+  - 'packages/*'
+  - 'apps/web'
+  - 'apps/proxy'
+
+# Run scripts without an implicit install; install dependencies explicitly.
+verifyDepsBeforeRun: false

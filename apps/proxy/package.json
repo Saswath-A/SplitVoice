@@ -1,0 +1,20 @@
+{
+  "name": "@splitvoice/proxy",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --filter @splitvoice/shared build && node --experimental-strip-types src/server.ts",
+    "start": "node dist/server.js",
+    "build": "pnpm --filter @splitvoice/shared build && ../../packages/shared/node_modules/.bin/tsc -p tsconfig.json",
+    "typecheck": "pnpm --filter @splitvoice/shared build && ../../packages/shared/node_modules/.bin/tsc --noEmit -p tsconfig.json",
+    "test": "pnpm --filter @splitvoice/shared build && node --experimental-strip-types --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@splitvoice/shared": "workspace:*",
+    "ws": "8.23.0"
+  },
+  "devDependencies": {
+    "@types/ws": "8.18.1"
+  }
+}

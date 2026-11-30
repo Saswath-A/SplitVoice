@@ -1,0 +1,10 @@
+node_modules
+.env
+.env.*
+!.env.example
+dist
+apps/web/dist
+packages/shared/dist
+apps/web/test-results
+playwright-report
+.git

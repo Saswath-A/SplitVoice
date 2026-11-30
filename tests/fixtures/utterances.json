@@ -1,0 +1,11 @@
+{
+  "id": "dinner-golden-1",
+  "members": [
+    {"id":"m1","name":"Me","aliases":["me","naan","main"]},
+    {"id":"m2","name":"Karthik","aliases":["Machi"]},
+    {"id":"m3","name":"Arun","aliases":[]},
+    {"id":"m4","name":"Divya","aliases":[]}
+  ],
+  "utterance": "Dinner 2400 aachu, naan 1500 kuduthen, Machi 900, Arun-a vittutu split pannu",
+  "expectedNet": {"m1":70000,"m2":10000,"m3":0,"m4":-80000}
+}

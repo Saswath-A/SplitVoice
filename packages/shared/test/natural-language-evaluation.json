@@ -1,0 +1,162 @@
+[
+  {
+    "id": "nl-01",
+    "lang": "en",
+    "input": "I paid 1200 for dinner, split equally among everyone.",
+    "expectedAction": "CREATE_EXPENSE",
+    "support": "rule-subset",
+    "note": "English grammar assertion"
+  },
+  {
+    "id": "nl-02",
+    "lang": "en",
+    "input": "Rahul paid 800 for petrol.",
+    "expectedAction": "CREATE_EXPENSE",
+    "support": "rule-subset",
+    "note": "English grammar assertion"
+  },
+  {
+    "id": "nl-03",
+    "lang": "en",
+    "input": "I paid 500 and Arun paid 300 for groceries.",
+    "expectedAction": "CREATE_EXPENSE",
+    "support": "rule-subset",
+    "note": "English grammar assertion"
+  },
+  {
+    "id": "nl-04",
+    "lang": "en",
+    "input": "Split dinner between me and Rahul only.",
+    "expectedAction": "SET_PARTICIPANTS",
+    "support": "rule-subset",
+    "note": "English grammar assertion"
+  },
+  {
+    "id": "nl-05",
+    "lang": "en",
+    "input": "Change yesterday's dinner to 750.",
+    "expectedAction": "UPDATE_EXPENSE",
+    "support": "rule-subset",
+    "note": "English grammar assertion"
+  },
+  {
+    "id": "nl-06",
+    "lang": "en",
+    "input": "Exclude Priya from the taxi expense.",
+    "expectedAction": "EXCLUDE_MEMBER",
+    "support": "rule-subset",
+    "note": "English grammar assertion"
+  },
+  {
+    "id": "nl-07",
+    "lang": "en",
+    "input": "Rahul returned 200 to me.",
+    "expectedAction": "RECORD_SETTLEMENT",
+    "support": "rule-subset",
+    "note": "English grammar assertion"
+  },
+  {
+    "id": "nl-08",
+    "lang": "en",
+    "input": "Rahul paid me back 200.",
+    "expectedAction": "RECORD_SETTLEMENT",
+    "support": "rule-subset",
+    "note": "English grammar assertion"
+  },
+  {
+    "id": "nl-09",
+    "lang": "en",
+    "input": "How much do I owe or receive?",
+    "expectedAction": "GET_MY_BALANCE",
+    "support": "rule-subset",
+    "note": "English grammar assertion"
+  },
+  {
+    "id": "nl-10",
+    "lang": "en",
+    "input": "Show expenses from last week.",
+    "expectedAction": "LIST_EXPENSES",
+    "support": "rule-subset",
+    "note": "English grammar assertion"
+  },
+  {
+    "id": "nl-11",
+    "lang": "en",
+    "input": "Undo my last expense.",
+    "expectedAction": "REVERSE_EXPENSE",
+    "support": "rule-subset",
+    "note": "English grammar assertion"
+  },
+  {
+    "id": "nl-12",
+    "lang": "en",
+    "input": "Actually change dinner to 1500.",
+    "expectedAction": "UPDATE_EXPENSE",
+    "support": "rule-subset",
+    "note": "English grammar assertion"
+  },
+  {
+    "id": "nl-13",
+    "lang": "en",
+    "input": "Change it to 800.",
+    "expectedAction": "UPDATE_EXPENSE",
+    "support": "rule-subset",
+    "note": "English grammar assertion"
+  },
+  {
+    "id": "nl-14",
+    "lang": "en",
+    "input": "Show group balances",
+    "expectedAction": "GET_GROUP_BALANCES",
+    "support": "rule-subset",
+    "note": "English grammar assertion"
+  },
+  {
+    "id": "nl-15",
+    "lang": "en",
+    "input": "Why do I owe?",
+    "expectedAction": "EXPLAIN_BALANCE",
+    "support": "rule-subset",
+    "note": "English grammar assertion"
+  },
+  {
+    "id": "nl-16",
+    "lang": "en",
+    "input": "Search expenses for dinner",
+    "expectedAction": "SEARCH_EXPENSES",
+    "support": "rule-subset",
+    "note": "English grammar assertion"
+  },
+  {
+    "id": "nl-17",
+    "lang": "ta",
+    "input": "நான் இரவு உணவுக்கு 1200 செலுத்தினேன்.",
+    "expectedAction": "CREATE_EXPENSE",
+    "support": "future-ai",
+    "note": "Future provider evaluation only; not a deterministic parser pass"
+  },
+  {
+    "id": "nl-18",
+    "lang": "tanglish",
+    "input": "Dinner ku naan 1200 kuduthen, ellarukum equal ah split pannu.",
+    "expectedAction": "CREATE_EXPENSE",
+    "support": "future-ai",
+    "note": "Future provider evaluation only; not a deterministic parser pass"
+  },
+  {
+    "id": "nl-19",
+    "lang": "hi",
+    "input": "मैंने खाने के लिए 1200 दिए, बराबर बाँटो।",
+    "expectedAction": "CREATE_EXPENSE",
+    "support": "future-ai",
+    "note": "Future provider evaluation only; not a deterministic parser pass"
+  },
+  {
+    "id": "nl-20",
+    "lang": "hinglish",
+    "input": "Maine dinner ke 1200 diye, sab mein barabar baanto.",
+    "expectedAction": "CREATE_EXPENSE",
+    "support": "future-ai",
+    "note": "Future provider evaluation only; not a deterministic parser pass"
+  }
+]
