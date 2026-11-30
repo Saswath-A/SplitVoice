@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {SarvamLiveTranscriber} from './live-transcriber.js';
 import type {RecordingState} from './recorder.js';
 import {diagnose} from './ai-errors.js';
-import {IconMic, IconStop} from './ui/Icons.js';
+import {BrandMark, IconMic} from './ui/Icons.js';
 import {t} from './locale.js';
 
 export function LiveVoiceControls({transcript,busy,change,onActive,onFinal,compact=false}:{transcript:string;busy:boolean;change:(s:string)=>void;onActive?:(active:boolean)=>void;onFinal?:(text:string)=>void;compact?:boolean}){
@@ -19,9 +19,9 @@ export function LiveVoiceControls({transcript,busy,change,onActive,onFinal,compa
  return <section className={`voice-controls live-voice${compact?' live-voice-compact':''}`} aria-label={t('liveTitle')}>
   {!compact&&<><div className="live-heading"><h3>{t('liveTitle')}</h3><span className="live-format">{t('liveFormat')}</span></div>
   <p className="muted">{t('liveHelp')}</p></>}
-  {compact&&<div className="assistant-bubble"><span className="assistant-avatar" aria-hidden="true">SV</span><div className="assistant-text">{state==='recording'?t('liveRecording',{seconds}):state==='processing'?t('liveFinishing'):state==='requesting'?t('liveConnecting'):t('voiceAssistantTitle')}</div></div>}
+  {compact&&<div className="assistant-bubble"><span className="assistant-avatar" aria-hidden="true"><BrandMark size={22} /></span><div className="assistant-text">{state==='recording'?t('liveRecording',{seconds}):state==='processing'?t('liveFinishing'):state==='requesting'?t('liveConnecting'):t('voiceAssistantTitle')}</div></div>}
   <div className="actions">
-   {state==='recording'?<button type="button" className="danger-btn mic-button" onClick={()=>speech.current?.stop()}><IconStop />{t('liveStop')}</button>:<button type="button" className={`mic-button${compact?' primary':''}`} disabled={busy||active} onClick={()=>{base.current=transcript;setError(undefined);void speech.current?.start();}}><IconMic />{t('liveStart')}</button>}
+   {state==='recording'?<button type="button" className="danger-btn mic-button" onClick={()=>speech.current?.stop()}><span className="wave-bars" aria-hidden="true"><span /><span /><span /><span /></span>{t('liveStop')}</button>:<button type="button" className={`mic-button${compact?' primary':''}`} disabled={busy||active} onClick={()=>{base.current=transcript;setError(undefined);void speech.current?.start();}}><IconMic />{t('liveStart')}</button>}
    {active&&<button type="button" onClick={()=>{speech.current?.cancel();change(base.current);}}>{t('voiceCancel')}</button>}
   </div>
   {state==='recording'&&<div className="level-meter" aria-hidden="true"><div className="level-meter-fill" /></div>}
