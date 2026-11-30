@@ -109,6 +109,22 @@ Open **http://127.0.0.1:4173**. Keep both terminals open. This avoids developmen
 
 IndexedDB belongs to the exact browser profile and origin: ports 5173 and 4173 have separate data. Use the same URL for reload checks. Use **Backup** to transfer records; export before a replace-only import.
 
+## Run with Docker
+
+Start both the web app and local API companion with one command (no `.env` or API keys required):
+
+```sh
+docker compose up --build
+```
+
+Open **http://localhost:3000**. Groups, manual expenses, balances, Personal/Contacts tabs, Demo data, and local English rules work without keys; AI/voice features show a key-not-set notice until you configure keys in **AI and Voice settings** or pass your `.env`:
+
+```sh
+docker compose --env-file .env up --build
+```
+
+To use the Docker app on an Android phone with microphone access, enable USB debugging, forward port `3000` (`adb reverse tcp:3000 tcp:3000` or Chrome `chrome://inspect/#devices`), and open **http://localhost:3000** on the phone.
+
 ## Troubleshooting
 
 | Problem | What to check |
