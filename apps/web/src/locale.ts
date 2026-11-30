@@ -36,7 +36,7 @@ export const messages = { en: {
 
   commandTitle: 'Say it, Split it', commandInput: 'Command or transcript', commandSubmit: 'Review command',
   commandHint: 'Use local English rules, or configure AI for multilingual commands and action plans. Amounts are in rupees.',
-  commandExample: 'Try: {example}', commandGroupExample: 'I paid 1200 for dinner, split equally among everyone.', commandGlobalExample: 'Create a group called Friends', commandEmpty: 'Your command activity appears here.', commandHistory: 'Command activity',
+  commandExample: 'Try: {example}', commandGroupExample: 'डिनर के लिए मैंने 1200 दिए, सबमें बराबर बाँट दो', commandGlobalExample: 'Create a group called Friends', commandEmpty: 'Your command activity appears here.', commandHistory: 'Command activity',
   actionHelp: 'Action help', diagnostics: 'Developer diagnostics', dryRun: 'Dry run', parser: 'Parser adapter',
   ruleParser: 'English rules', mockParser: 'Development mock (JSON, dry run only)', rawInput: 'Structured action JSON',
   inspect: 'Inspect without saving', catalog: 'Complete action catalog', confirmAction: 'Confirm action', cancelAction: 'Cancel action',
@@ -154,7 +154,7 @@ export const messages = { en: {
   loadDemo: 'Load Demo',
   speakExpense: 'Speak Expense',
   stopSpeaking: 'Stop',
-  voiceAssistantTitle: 'Try: "Paid 600 for dinner with Rahul"',
+  voiceAssistantTitle: 'Try: "राहुल के साथ डिनर के लिए 600 दिए"',
   clearText: 'Clear',
   replayVoice: 'Replay',
   personalSpend: 'Personal Spend',
