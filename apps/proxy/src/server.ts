@@ -14,6 +14,9 @@ export type Session={csrf:string;expires:number;keys:Partial<Record<ProviderId,s
 export function createProxy(fetcher:Fetch=fetch,environment:NodeJS.ProcessEnv=process.env,connectSpeech?:ConnectSpeech) {
  const sessions=new Map<string,Session>(),origins=new Set((environment.ALLOWED_ORIGINS??'http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:4173,http://localhost:4173,http://127.0.0.1:3000,http://localhost:3000,http://127.0.0.1:5183').split(',').map(s=>s.trim()));
  for(const origin of origins){const url=new URL(origin);if(!['localhost','127.0.0.1','[::1]'].includes(url.hostname))throw new Error('Hosted origins require a separate authenticated deployment.');}
+ if(environment.JUDGE_ORIGIN)origins.add(environment.JUDGE_ORIGIN.trim().replace(/\/$/,''));
+ if(environment.RENDER_EXTERNAL_URL)origins.add(environment.RENDER_EXTERNAL_URL.trim().replace(/\/$/,''));
+ if(environment.RAILWAY_PUBLIC_DOMAIN)origins.add(`https://${environment.RAILWAY_PUBLIC_DOMAIN.trim()}`);
  const json=(res:ServerResponse,status:number,data:unknown)=>{res.writeHead(status,{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'});res.end(JSON.stringify(data));};
  const equal=(a:string,b:string)=>a.length===b.length&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
  async function body(req:IncomingMessage,max=768000):Promise<Buffer>{const buffers:Buffer[]=[];let length=0;for await(const chunk of req){length+=chunk.length;if(length>max)throw new ProviderError('request-too-large',413);buffers.push(Buffer.from(chunk));}return Buffer.concat(buffers);}

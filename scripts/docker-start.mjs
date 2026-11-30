@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
 
+const port = process.env.PORT || '3000';
 const proxy = spawn('node', ['--experimental-strip-types', 'apps/proxy/src/server.ts'], { stdio: 'inherit' });
-const web = spawn('pnpm', ['--filter', '@splitvoice/web', 'preview', '--host', '0.0.0.0', '--port', '3000'], { stdio: 'inherit' });
+const web = spawn('pnpm', ['--filter', '@splitvoice/web', 'preview', '--host', '0.0.0.0', '--port', port], { stdio: 'inherit' });
 
 const jobs = [proxy, web];
 let stopping = false;
